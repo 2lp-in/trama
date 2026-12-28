@@ -126,9 +126,10 @@ pub fn enqueue_entry_delivery(
     Ok(ids)
 }
 
-/// Enfileira um `Accept` (ou outra resposta pontual) para a inbox pessoal
-/// de um ator. Sem entrada por trás: `entry_id` é `None` (migração 4).
-pub fn enqueue_accept(
+/// Enfileira uma atividade pontual (Accept, Follow, Undo...) para
+/// a inbox pessoal de um ator. Sem entrada por trás: `entry_id`
+/// é `None` (migração 4).
+pub fn enqueue_activity(
     store: &SqliteStore,
     inbox_url: &str,
     activity: &Value,
@@ -146,6 +147,17 @@ pub fn enqueue_accept(
             now,
         ))
         .map_err(|error| error.to_string())
+}
+
+/// O `Accept` de Follow é a atividade pontual original desta
+/// porta; o nome fica como atalho de quem responde Follow.
+pub fn enqueue_accept(
+    store: &SqliteStore,
+    inbox_url: &str,
+    activity: &Value,
+    now: &str,
+) -> Result<String, String> {
+    enqueue_activity(store, inbox_url, activity, now)
 }
 
 /// Cabeçalhos de assinatura de uma requisição de saída. Em POST, o

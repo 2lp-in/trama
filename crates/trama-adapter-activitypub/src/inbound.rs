@@ -129,6 +129,53 @@ pub fn reject_activity(profile: &ApProfile, follow_activity: &Value) -> Option<V
     }))
 }
 
+/// Id determinístico do `Follow` nosso para um actor alvo:
+/// derivado da URI dele, então seguir de novo é a mesma
+/// atividade — e é por este id que um `Accept`/`Reject`
+/// referenciado (sem embutir o Follow) se reconhece.
+fn follow_id(profile: &ApProfile, remote_actor_uri: &str) -> String {
+    let digest = Sha256::digest(remote_actor_uri.as_bytes());
+    let short: String = digest
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("{}/ap/follows/{short}", profile.base())
+}
+
+/// Atividade `Follow` de saída (ticket #101, SPEC-035): nós
+/// seguimos o actor alvo. Forma mínima que o Fediverso espera —
+/// `actor` somos nós, `object` é a URI do actor seguido.
+pub fn follow_activity(profile: &ApProfile, remote_actor_uri: &str) -> Value {
+    json!({
+        "@context": context(),
+        "id": follow_id(profile, remote_actor_uri),
+        "type": "Follow",
+        "actor": profile.actor_uri(),
+        "object": remote_actor_uri,
+    })
+}
+
+/// `Undo` do nosso `Follow` (desfazer, SPEC-035): o objeto é o
+/// Follow determinístico embutido inteiro, como no `Accept` —
+/// quem recebe não precisa adivinhar qual Follow acabou.
+pub fn undo_follow_activity(profile: &ApProfile, remote_actor_uri: &str) -> Value {
+    let follow = follow_activity(profile, remote_actor_uri);
+    let digest = Sha256::digest(remote_actor_uri.as_bytes());
+    let short: String = digest
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    json!({
+        "@context": context(),
+        "id": format!("{}/ap/undos/{short}", profile.base()),
+        "type": "Undo",
+        "actor": profile.actor_uri(),
+        "object": follow,
+    })
+}
+
 /// O `href` do link `rel="self"` ActivityPub de uma resposta WebFinger.
 pub fn webfinger_self_href(document: &Value) -> Option<String> {
     let links = document.get("links")?.as_array()?;

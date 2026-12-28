@@ -237,9 +237,14 @@ pub(crate) async fn following(Extension(state): Extension<Arc<AppState>>) -> Res
     let Some(profile) = ap_profile(&state) else {
         return unavailable();
     };
-    // Ainda não há tabela de seguindo: contagem honesta é zero até o
-    // cliente/inbox (#9/#11) modelar seguir remotos.
-    ap_json(following_document(&profile, 0))
+    // A tabela de following (#101, SPEC-035): a contagem é a das
+    // relações aceitas, a mesma leitura das seguidoras.
+    let total = state
+        .store
+        .following(Some("accepted"))
+        .map(|following| following.len() as u64)
+        .unwrap_or(0);
+    ap_json(following_document(&profile, total))
 }
 
 pub(crate) async fn nodeinfo_wellknown(Extension(state): Extension<Arc<AppState>>) -> Response {

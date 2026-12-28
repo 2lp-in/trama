@@ -390,6 +390,8 @@ fn dispatch(
     let kind = text(activity, "type").unwrap_or_default();
     match kind.as_str() {
         "Follow" => follow(store, profile, doc, activity, now),
+        "Accept" => follow_response(store, profile, doc, activity, "accepted", now),
+        "Reject" => follow_response(store, profile, doc, activity, "rejected", now),
         "Undo" => undo(store, doc, activity, now),
         "Create" | "Update" => create_or_update(store, profile, doc, activity, now),
         "Like" => simple_reaction(store, profile, doc, activity, ReactionType::Like, now),
@@ -407,7 +409,6 @@ fn dispatch(
             let _ = store.clear_pending_follow(&doc.id);
             Ok(())
         }
-        // Accept/Reject de Follow nosso (ainda não seguimos ninguém),
         // Flag, Move, e o resto do zoológico: registra e ignora.
         other => {
             eprintln!("trama inbox: atividade {other} de {} ignorada", doc.id);
@@ -473,6 +474,54 @@ fn follow(
         }
     }
     Ok(())
+}
+
+/// `Accept`/`Reject` de um Follow NOSSO (ticket #101, SPEC-035):
+/// fecha o ciclo aberto pela superfície de seguir. O objeto é o
+/// Follow embutido (com `actor` = nós e `object` = quem assina)
+/// ou a referência ao id determinístico dele. Qualquer outra
+/// forma — Follow alheio, objeto que não é Follow — é registrada
+/// e ignorada, como o resto do zoológico. Relação inexistente
+/// (Accept atrasado de Follow já desfeito) também é ignorada:
+/// transição nenhuma ressuscita relação.
+fn follow_response(
+    store: &SqliteStore,
+    profile: &ApProfile,
+    doc: &RemoteActorDoc,
+    activity: &Value,
+    state: &str,
+    now: &str,
+) -> Result<(), String> {
+    let Some(object) = activity.get("object") else {
+        return Ok(());
+    };
+    let nosso = match object {
+        Value::Object(_) => {
+            text(object, "type").as_deref() == Some("Follow")
+                && object.get("actor").and_then(value_id).as_deref()
+                    == Some(profile.actor_uri().as_str())
+                && object.get("object").and_then(value_id).as_deref() == Some(doc.id.as_str())
+        }
+        Value::String(id) => {
+            let follow = trama_adapter_activitypub::follow_activity(profile, &doc.id);
+            follow.get("id").and_then(Value::as_str) == Some(id.as_str())
+        }
+        _ => false,
+    };
+    if !nosso {
+        return Ok(());
+    }
+    let Some(mut relacao) = store
+        .following_one(&doc.id)
+        .map_err(|error| error.to_string())?
+    else {
+        return Ok(());
+    };
+    relacao.state = state.to_string();
+    relacao.updated_at = now.to_string();
+    store
+        .upsert_following(&relacao)
+        .map_err(|error| error.to_string())
 }
 
 fn undo(
@@ -655,11 +704,15 @@ fn delete(
         return Ok(());
     };
     if target == doc.id {
-        // O ator apagou a própria conta: a relação de seguidora acaba.
+        // O ator apagou a própria conta: as relações dos dois
+        // lados do grafo acabam — seguidora e seguindo.
         store
             .remove_follower(&doc.id)
             .map_err(|error| error.to_string())?;
         let _ = store.clear_pending_follow(&doc.id);
+        store
+            .remove_following(&doc.id)
+            .map_err(|error| error.to_string())?;
         return Ok(());
     }
     ReactionIngestor::new(store)

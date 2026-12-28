@@ -163,9 +163,9 @@ pub fn followers_document(profile: &ApProfile, total_items: u64) -> Value {
     })
 }
 
-/// Coleção de quem a operadora segue: idem, só contagem. Ainda não há
-/// tabela de seguindo (seguir remotos entra com o cliente/inbox, #9/#11),
-/// então a contagem honesta hoje é a que o servidor passar — zero.
+/// Coleção de quem a operadora segue: idem, só contagem. A
+/// contagem é a das relações `accepted` da tabela de following
+/// (ticket #101, SPEC-035), que o servidor passa.
 pub fn following_document(profile: &ApProfile, total_items: u64) -> Value {
     json!({
         "@context": context(),

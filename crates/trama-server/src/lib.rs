@@ -92,6 +92,7 @@
 mod activitypub;
 mod admin;
 mod ap_delivery;
+mod ap_follow;
 mod ap_inbox;
 mod api_auth;
 mod backfeed;
@@ -106,8 +107,8 @@ mod workers;
 
 pub use admin::AdminState;
 pub use api_auth::{
-    authenticate_bearer, authorize_api, bearer_token, require_scope, SCOPE_MEDIA_UPLOAD,
-    SCOPE_POST_WRITE, SCOPE_REACTIONS_READ,
+    authenticate_bearer, authorize_api, bearer_token, require_scope, SCOPE_FOLLOW_WRITE,
+    SCOPE_MEDIA_UPLOAD, SCOPE_POST_WRITE, SCOPE_REACTIONS_READ,
 };
 
 use std::collections::HashMap;

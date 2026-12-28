@@ -649,3 +649,20 @@ async fn a_segue_b_pelo_micropub_e_o_post_de_b_chega_em_a() {
     .await;
     assert!(chegou, "o Create da B foi entregue e processado pela A");
 }
+
+#[tokio::test]
+async fn start_instance_at_sobe_instancia_que_responde() {
+    // O ajudante das provas de duas instâncias, provado sozinho:
+    // a instância que ele sobe responde na raiz com a página da
+    // operadora dela (perfil gravado pelo setup de verdade).
+    let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = probe.local_addr().unwrap();
+    drop(probe);
+    let peer_probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let peer = peer_probe.local_addr().unwrap();
+    drop(peer_probe);
+    let instancia = start_instance_at("boot", "boot", addr, peer).await;
+    let page = request(instancia.addr, "GET", "/", None, None).await;
+    assert_eq!(page.status, 200, "{}", page.body);
+    assert!(page.body.contains("Instância boot"), "{}", page.body);
+}

@@ -556,13 +556,13 @@ fn banco_em_arquivo_persiste_e_migra_uma_vez() {
 
     {
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 13);
+        assert_eq!(store.schema_version().unwrap(), 14);
         store.save_entry(&entrada("e1", "nota")).unwrap();
     }
     {
         // Reabrir não reaplica migração nem perde dado.
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 13);
+        assert_eq!(store.schema_version().unwrap(), 14);
         assert!(store.entry_by_id("e1").unwrap().is_some());
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -1013,11 +1013,14 @@ fn migracao_12_libera_copias_de_tombstones_legados() {
         .unwrap();
         conn.execute("DELETE FROM schema_migrations WHERE version >= 12", [])
             .unwrap();
+        // A tabela da migração 14 não existia na versão 11.
+        conn.execute("DROP TABLE IF EXISTS ap_following", [])
+            .unwrap();
         conn.pragma_update(None, "user_version", 11).unwrap();
     }
     {
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 13);
+        assert_eq!(store.schema_version().unwrap(), 14);
         // Da apagada, só o registro de pipeline resta.
         assert_eq!(store.syndications_of("e1").unwrap(), vec![registro("e1")]);
         // A viva não foi tocada.
@@ -1068,7 +1071,8 @@ fn migracao_13_libera_o_evento_password_reset() {
             SELECT id, kind, detail, created_at FROM identity_events;
             DROP TABLE identity_events;
             ALTER TABLE identity_events_old RENAME TO identity_events;
-            DELETE FROM schema_migrations WHERE version = 13;",
+            DELETE FROM schema_migrations WHERE version >= 13;
+            DROP TABLE IF EXISTS ap_following;",
         )
         .unwrap();
         conn.pragma_update(None, "user_version", 12).unwrap();
@@ -1083,7 +1087,7 @@ fn migracao_13_libera_o_evento_password_reset() {
     }
     {
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 13);
+        assert_eq!(store.schema_version().unwrap(), 14);
         // Os eventos antigos sobrevivem à recriação da tabela.
         let kinds: Vec<String> = store
             .identity_events()
