@@ -378,7 +378,10 @@ async fn block_de_actor_desconhecido_bloqueia_sem_emitir_atividade() {
     assert_eq!(result.status, 200, "{}", result.body);
     assert_eq!(store.blocklist().unwrap().len(), 1);
     pump(&store, &fetcher, &signer).await;
-    assert!(remote.captured().is_empty(), "sem inbox conhecida, nada sai");
+    assert!(
+        remote.captured().is_empty(),
+        "sem inbox conhecida, nada sai"
+    );
 }
 
 #[tokio::test]

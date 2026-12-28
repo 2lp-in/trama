@@ -509,11 +509,7 @@ pub async fn follower_approve(
         None,
         &now,
     );
-    if state.spawn_worker {
-        if let Some(signer) = &state.signer {
-            crate::spawn_ap_delivery(state.store.clone(), state.fetcher.clone(), signer.clone());
-        }
-    }
+    spawn_delivery(&state);
     Redirect::to("/admin/moderation").into_response()
 }
 
@@ -558,10 +554,6 @@ pub async fn follower_reject(
         reason_of(&form.reason),
         &now,
     );
-    if state.spawn_worker {
-        if let Some(signer) = &state.signer {
-            crate::spawn_ap_delivery(state.store.clone(), state.fetcher.clone(), signer.clone());
-        }
-    }
+    spawn_delivery(&state);
     Redirect::to("/admin/moderation").into_response()
 }
