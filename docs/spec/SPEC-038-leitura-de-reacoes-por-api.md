@@ -151,6 +151,12 @@ sem `url` → `400`; post inexistente → `400`; post excluído →
   a guarda leu os testes verdes e o ciclo seguiu. Sem
   defeito de ferramenta: nada a ticketar no cccp.
 
+## Fechamento
+
+Ciclo fechado na ph9 com o laudo completo no commit de
+fechamento e postado na íntegra no ticket #105; merge pela
+forja após a CI do GitHub verde no head exato do PR.
+
 ## Fora de escopo
 
 - Listar reações de várias entradas de uma vez ou paginar a
