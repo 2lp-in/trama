@@ -521,3 +521,151 @@ async fn start_instance_at(
         fetcher,
     }
 }
+
+// ---- #101: A segue B pela superfície, e o post de B chega em A -------------
+
+async fn request_bearer(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    token: &str,
+    body: Option<&str>,
+) -> HttpResult {
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let mut raw = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n");
+    raw.push_str(&format!("Authorization: Bearer {token}\r\n"));
+    if let Some(body) = body {
+        raw.push_str("Content-Type: application/x-www-form-urlencoded\r\n");
+        raw.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    raw.push_str("\r\n");
+    if let Some(body) = body {
+        raw.push_str(body);
+    }
+    stream.write_all(raw.as_bytes()).await.unwrap();
+    let mut text = String::new();
+    stream.read_to_string(&mut text).await.unwrap();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    let status: u16 = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .unwrap_or(0);
+    let headers = head
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            line.split_once(':')
+                .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+        })
+        .collect();
+    HttpResult {
+        status,
+        headers,
+        body: body.to_string(),
+    }
+}
+
+#[tokio::test]
+async fn a_segue_b_pelo_micropub_e_o_post_de_b_chega_em_a() {
+    let probe_a = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr_a = probe_a.local_addr().unwrap();
+    drop(probe_a);
+    let probe_b = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr_b = probe_b.local_addr().unwrap();
+    drop(probe_b);
+
+    let a = start_instance_at("a101", "alice", addr_a, addr_b).await;
+    let b = start_instance_at("b101", "bia", addr_b, addr_a).await;
+    let b_actor = format!("{}/ap/actor", b.base_url);
+
+    // A segue B pela superfície Micropub, com o escopo próprio.
+    let token = trama_identity::create_indieauth_token(
+        &a.store,
+        "https://cliente.exemplo/",
+        vec!["follow:write".to_string()],
+        &now(),
+    )
+    .unwrap()
+    .token;
+    let body = form_body(&[("action", "follow"), ("target", &b_actor)]);
+    let result = request_bearer(a.addr, "POST", "/micropub", &token, Some(&body)).await;
+    assert_eq!(result.status, 202, "{}", result.body);
+    assert_eq!(
+        a.store
+            .following_one(&b_actor)
+            .unwrap()
+            .map(|relacao| relacao.state),
+        Some("pending".to_string())
+    );
+
+    // O Follow sai assinado, B registra A como seguidora aceita e
+    // o Accept dela volta: A consta seguindo B.
+    let seguiu = pump_until(&a, &b, Duration::from_secs(60), || {
+        b.store
+            .followers(Some("accepted"))
+            .map(|list| {
+                list.iter()
+                    .any(|f| f.actor_uri == format!("{}/ap/actor", a.base_url))
+            })
+            .unwrap_or(false)
+            && a.store
+                .following(Some("accepted"))
+                .map(|list| list.iter().any(|f| f.actor_uri == b_actor))
+                .unwrap_or(false)
+    })
+    .await;
+    assert!(seguiu, "A consta seguindo B e B consta A como seguidora");
+
+    // B posta depois do follow: a entrega pelo caminho de
+    // seguidoras existente chega à inbox da A, que a processa.
+    let cookie_b = login(b.addr).await;
+    let status = compose(
+        b.addr,
+        &cookie_b,
+        &[
+            ("entry_type", "note"),
+            ("title", ""),
+            ("body", "Post da B depois do follow da A."),
+            ("tags", ""),
+            ("target", ""),
+            ("visibility", "public"),
+        ],
+    )
+    .await;
+    assert_eq!(status, 303, "publicação pelo compositor da B");
+    let post = b
+        .store
+        .recent_entries(10)
+        .unwrap()
+        .into_iter()
+        .find(|entry| entry.body_markdown.contains("depois do follow"))
+        .expect("post da B no banco da B");
+    let b_profile = ap_profile_of(&b.store).expect("perfil AP da B");
+    let create = entry_activity(&b_profile, &post, &JoajuRenderer)
+        .unwrap()
+        .expect("atividade Create do adapter da B");
+    let create_id = create["id"].as_str().unwrap().to_string();
+    let chegou = pump_until(&a, &b, Duration::from_secs(60), || {
+        a.store.activity_processed(&create_id).unwrap_or(false)
+    })
+    .await;
+    assert!(chegou, "o Create da B foi entregue e processado pela A");
+}
+
+#[tokio::test]
+async fn start_instance_at_sobe_instancia_que_responde() {
+    // O ajudante das provas de duas instâncias, provado sozinho:
+    // a instância que ele sobe responde na raiz com a página da
+    // operadora dela (perfil gravado pelo setup de verdade).
+    let probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = probe.local_addr().unwrap();
+    drop(probe);
+    let peer_probe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let peer = peer_probe.local_addr().unwrap();
+    drop(peer_probe);
+    let instancia = start_instance_at("boot", "boot", addr, peer).await;
+    let page = request(instancia.addr, "GET", "/", None, None).await;
+    assert_eq!(page.status, 200, "{}", page.body);
+    assert!(page.body.contains("Instância boot"), "{}", page.body);
+}

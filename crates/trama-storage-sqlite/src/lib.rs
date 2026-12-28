@@ -214,6 +214,20 @@ pub struct ApFollower {
     pub updated_at: String,
 }
 
+/// Relação de seguindo ActivityPub (ticket #101, SPEC-035): um
+/// actor remoto que a operadora segue, com o estado do ciclo do
+/// `Follow` — `pending`, `accepted` ou `rejected`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ApFollowing {
+    pub actor_uri: String,
+    pub inbox_url: String,
+    pub shared_inbox_url: Option<String>,
+    /// `pending`, `accepted` ou `rejected`.
+    pub state: String,
+    pub followed_at: String,
+    pub updated_at: String,
+}
+
 /// Origem de um token criado direto pela operadora (CLI): o valor
 /// que a migração 9 dá às linhas que já existiam.
 pub const TOKEN_ORIGIN_API: &str = "api";
@@ -1610,6 +1624,97 @@ impl SqliteStore {
         let changed = conn
             .execute(
                 "DELETE FROM ap_followers WHERE actor_uri = ?1",
+                params![actor_uri],
+            )
+            .map_err(map_err)?;
+        Ok(changed > 0)
+    }
+
+    // ---- Seguindo (ticket #101, SPEC-035) -------------------------------
+
+    /// Grava/atualiza a relação de seguindo. No conflito, a data
+    /// do pedido (`followed_at`) fica — quem anda é o estado, a
+    /// inbox e o `updated_at`, como nas seguidoras.
+    pub fn upsert_following(&self, following: &ApFollowing) -> Result<()> {
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO ap_following
+                 (actor_uri, inbox_url, shared_inbox_url, state, followed_at, updated_at)
+             VALUES (?1,?2,?3,?4,?5,?6)
+             ON CONFLICT (actor_uri) DO UPDATE SET
+                 inbox_url = excluded.inbox_url,
+                 shared_inbox_url = excluded.shared_inbox_url,
+                 state = excluded.state,
+                 updated_at = excluded.updated_at",
+            params![
+                following.actor_uri,
+                following.inbox_url,
+                following.shared_inbox_url,
+                following.state,
+                following.followed_at,
+                following.updated_at,
+            ],
+        )
+        .map_err(map_err)?;
+        Ok(())
+    }
+
+    pub fn following(&self, state: Option<&str>) -> Result<Vec<ApFollowing>> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT actor_uri, inbox_url, shared_inbox_url, state, followed_at, updated_at
+                 FROM ap_following
+                 WHERE (?1 IS NULL OR state = ?1)
+                 ORDER BY followed_at ASC, actor_uri ASC",
+            )
+            .map_err(map_err)?;
+        let rows = stmt
+            .query_map(params![state], |row| {
+                Ok(ApFollowing {
+                    actor_uri: row.get(0)?,
+                    inbox_url: row.get(1)?,
+                    shared_inbox_url: row.get(2)?,
+                    state: row.get(3)?,
+                    followed_at: row.get(4)?,
+                    updated_at: row.get(5)?,
+                })
+            })
+            .map_err(map_err)?
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(map_err)?;
+        Ok(rows)
+    }
+
+    pub fn following_one(&self, actor_uri: &str) -> Result<Option<ApFollowing>> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT actor_uri, inbox_url, shared_inbox_url, state, followed_at, updated_at
+                 FROM ap_following WHERE actor_uri = ?1",
+            )
+            .map_err(map_err)?;
+        let relacao = stmt
+            .query_row(params![actor_uri], |row| {
+                Ok(ApFollowing {
+                    actor_uri: row.get(0)?,
+                    inbox_url: row.get(1)?,
+                    shared_inbox_url: row.get(2)?,
+                    state: row.get(3)?,
+                    followed_at: row.get(4)?,
+                    updated_at: row.get(5)?,
+                })
+            })
+            .optional()
+            .map_err(map_err)?;
+        Ok(relacao)
+    }
+
+    pub fn remove_following(&self, actor_uri: &str) -> Result<bool> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "DELETE FROM ap_following WHERE actor_uri = ?1",
                 params![actor_uri],
             )
             .map_err(map_err)?;

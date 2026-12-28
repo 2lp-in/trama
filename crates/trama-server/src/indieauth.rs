@@ -36,11 +36,12 @@ use crate::{operator_profile, unavailable, AdminState, AppState};
 /// da `trama-identity`, lista canônica do ADR-005. Os literais moram
 /// nas constantes da régua de API (#31, `api_auth`) — fonte única
 /// para metadata, consentimento, emissão e conferência.
-pub(crate) const SUPPORTED_SCOPES: [&str; 4] = [
+pub(crate) const SUPPORTED_SCOPES: [&str; 5] = [
     crate::api_auth::SCOPE_POST_WRITE,
     crate::api_auth::SCOPE_MEDIA_UPLOAD,
     crate::api_auth::SCOPE_REACTIONS_READ,
     crate::api_auth::SCOPE_REACTIONS_WRITE,
+    crate::api_auth::SCOPE_FOLLOW_WRITE,
 ];
 
 fn base(profile: &OperatorProfile) -> &str {
@@ -336,6 +337,7 @@ fn scope_description(scope: &str) -> &'static str {
         "media:upload" => "enviar mídia",
         "reactions:read" => "ler as reações recebidas",
         "reactions:write" => "enviar reações de silos (backfeed)",
+        "follow:write" => "seguir contas remotas no Fediverso",
         _ => "",
     }
 }
@@ -832,5 +834,33 @@ pub(crate) async fn token_verify(
         }))
         .into_response(),
         Err(response) => response,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn descricao_de_cada_escopo_suportado() {
+        // A tela de consentimento mostra a descrição de cada
+        // escopo concedível: escopo suportado sem descrição (ou
+        // com descrição trocada) mentiria para a operadora na
+        // hora de consentir.
+        assert_eq!(scope_description("post:write"), "publicar e editar posts");
+        assert_eq!(scope_description("media:upload"), "enviar mídia");
+        assert_eq!(
+            scope_description("reactions:read"),
+            "ler as reações recebidas"
+        );
+        assert_eq!(
+            scope_description("reactions:write"),
+            "enviar reações de silos (backfeed)"
+        );
+        assert_eq!(
+            scope_description("follow:write"),
+            "seguir contas remotas no Fediverso"
+        );
+        assert_eq!(scope_description("create"), "");
     }
 }

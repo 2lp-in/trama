@@ -4,9 +4,9 @@
 
 use serde_json::Value;
 use trama_adapter_activitypub::{
-    actor_document, delete_activity, entry_activity, entry_object, followers_document,
-    is_publicly_fetchable, outbox_document, outbox_page_document, tombstone_object,
-    update_activity, webfinger_document, ApProfile,
+    actor_document, delete_activity, entry_activity, entry_object, follow_activity,
+    followers_document, is_publicly_fetchable, outbox_document, outbox_page_document,
+    tombstone_object, undo_follow_activity, update_activity, webfinger_document, ApProfile,
 };
 use trama_adapter_indieweb::JoajuRenderer;
 use trama_core::{
@@ -322,4 +322,34 @@ fn colecoes_so_contagem_e_outbox_paginada() {
 
     let last = outbox_page_document(&profile, vec![], 3, 20, 45);
     assert!(last.get("next").is_none());
+}
+
+#[test]
+fn follow_e_undo_follow_tem_forma_e_id_deterministicos() {
+    // #101 (SPEC-035): o Follow de saída e o seu Undo — objeto é
+    // a URI do actor alvo, e o id deriva dela, então reenviar é
+    // a mesma atividade, nunca um segundo Follow.
+    let profile = profile();
+    let alvo = "https://social.example/users/maria";
+    let follow = follow_activity(&profile, alvo);
+    assert_eq!(follow["type"], "Follow");
+    assert_eq!(follow["actor"], "https://lumen.pink/ap/actor");
+    assert_eq!(follow["object"], alvo);
+    assert!(follow["id"]
+        .as_str()
+        .unwrap()
+        .starts_with("https://lumen.pink/ap/follows/"));
+    assert_eq!(follow, follow_activity(&profile, alvo));
+    // Alvo diferente, Follow diferente.
+    assert_ne!(
+        follow["id"],
+        follow_activity(&profile, "https://social.example/users/joana")["id"]
+    );
+
+    let undo = undo_follow_activity(&profile, alvo);
+    assert_eq!(undo["type"], "Undo");
+    assert_eq!(undo["actor"], "https://lumen.pink/ap/actor");
+    assert_eq!(undo["object"], follow);
+    assert_ne!(undo["id"], follow["id"]);
+    assert_eq!(undo, undo_follow_activity(&profile, alvo));
 }

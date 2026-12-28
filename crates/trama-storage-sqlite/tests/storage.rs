@@ -5,7 +5,7 @@ use trama_core::{
     SyndicationRecord, SyndicationStatus, UniversalEntry, UniversalReaction, Visibility,
 };
 use trama_storage_sqlite::{
-    ActorProfile, ApFollower, ApiToken, QueueItem, QueueStatus, SqliteStore,
+    ActorProfile, ApFollower, ApFollowing, ApiToken, QueueItem, QueueStatus, SqliteStore,
 };
 
 fn entrada(id: &str, slug: &str) -> UniversalEntry {
@@ -408,6 +408,57 @@ fn seguidoras_e_perfil() {
 }
 
 #[test]
+fn seguindo_registra_estados_e_remove() {
+    // #101 (SPEC-035): a tabela de following, análoga à de
+    // seguidoras na direção contrária — nasce pending, o estado
+    // anda por upsert preservando a data do pedido, a listagem
+    // filtra por estado e a remoção apaga.
+    let store = SqliteStore::open_in_memory().unwrap();
+    assert_eq!(store.schema_version().unwrap(), 14);
+    let mut relacao = ApFollowing {
+        actor_uri: "https://mastodon.exemplo/users/maria".to_string(),
+        inbox_url: "https://mastodon.exemplo/users/maria/inbox".to_string(),
+        shared_inbox_url: Some("https://mastodon.exemplo/inbox".to_string()),
+        state: "pending".to_string(),
+        followed_at: "2026-12-27T12:00:00Z".to_string(),
+        updated_at: "2026-12-27T12:00:00Z".to_string(),
+    };
+    store.upsert_following(&relacao).unwrap();
+    assert_eq!(store.following(Some("pending")).unwrap().len(), 1);
+    assert!(store.following(Some("accepted")).unwrap().is_empty());
+    assert_eq!(
+        store
+            .following_one("https://mastodon.exemplo/users/maria")
+            .unwrap(),
+        Some(relacao.clone())
+    );
+
+    // O Accept chega: o estado anda, a data do pedido fica.
+    relacao.state = "accepted".to_string();
+    relacao.updated_at = "2026-12-27T12:05:00Z".to_string();
+    store.upsert_following(&relacao).unwrap();
+    let aceita = store
+        .following_one("https://mastodon.exemplo/users/maria")
+        .unwrap()
+        .unwrap();
+    assert_eq!(aceita.state, "accepted");
+    assert_eq!(aceita.followed_at, "2026-12-27T12:00:00Z");
+    assert_eq!(store.following(Some("accepted")).unwrap().len(), 1);
+
+    assert!(store
+        .remove_following("https://mastodon.exemplo/users/maria")
+        .unwrap());
+    assert!(!store
+        .remove_following("https://mastodon.exemplo/users/maria")
+        .unwrap());
+    assert!(store.following(None).unwrap().is_empty());
+    assert!(store
+        .following_one("https://mastodon.exemplo/users/maria")
+        .unwrap()
+        .is_none());
+}
+
+#[test]
 fn ator_remoto_e_atividade_processada() {
     use trama_storage_sqlite::{unix_from_rfc3339, RemoteActor};
     let store = SqliteStore::open_in_memory().unwrap();
@@ -505,13 +556,13 @@ fn banco_em_arquivo_persiste_e_migra_uma_vez() {
 
     {
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 13);
+        assert_eq!(store.schema_version().unwrap(), 14);
         store.save_entry(&entrada("e1", "nota")).unwrap();
     }
     {
         // Reabrir não reaplica migração nem perde dado.
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 13);
+        assert_eq!(store.schema_version().unwrap(), 14);
         assert!(store.entry_by_id("e1").unwrap().is_some());
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -962,11 +1013,14 @@ fn migracao_12_libera_copias_de_tombstones_legados() {
         .unwrap();
         conn.execute("DELETE FROM schema_migrations WHERE version >= 12", [])
             .unwrap();
+        // A tabela da migração 14 não existia na versão 11.
+        conn.execute("DROP TABLE IF EXISTS ap_following", [])
+            .unwrap();
         conn.pragma_update(None, "user_version", 11).unwrap();
     }
     {
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 13);
+        assert_eq!(store.schema_version().unwrap(), 14);
         // Da apagada, só o registro de pipeline resta.
         assert_eq!(store.syndications_of("e1").unwrap(), vec![registro("e1")]);
         // A viva não foi tocada.
@@ -1017,7 +1071,8 @@ fn migracao_13_libera_o_evento_password_reset() {
             SELECT id, kind, detail, created_at FROM identity_events;
             DROP TABLE identity_events;
             ALTER TABLE identity_events_old RENAME TO identity_events;
-            DELETE FROM schema_migrations WHERE version = 13;",
+            DELETE FROM schema_migrations WHERE version >= 13;
+            DROP TABLE IF EXISTS ap_following;",
         )
         .unwrap();
         conn.pragma_update(None, "user_version", 12).unwrap();
@@ -1032,7 +1087,7 @@ fn migracao_13_libera_o_evento_password_reset() {
     }
     {
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 13);
+        assert_eq!(store.schema_version().unwrap(), 14);
         // Os eventos antigos sobrevivem à recriação da tabela.
         let kinds: Vec<String> = store
             .identity_events()

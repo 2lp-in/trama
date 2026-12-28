@@ -47,6 +47,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     MIGRATION_11,
     MIGRATION_12,
     MIGRATION_13,
+    MIGRATION_14,
 ];
 
 /// Backfeed (ticket #77, SPEC-032): as reações de silo moram na
@@ -140,6 +141,23 @@ INSERT INTO identity_events_new (id, kind, detail, created_at)
 SELECT id, kind, detail, created_at FROM identity_events ORDER BY id;
 DROP TABLE identity_events;
 ALTER TABLE identity_events_new RENAME TO identity_events;
+"#;
+
+/// Seguir actor remoto (ticket #101, SPEC-035): a tabela de
+/// following, análoga a `ap_followers` na direção contrária —
+/// a relação que NÓS pedimos, com o estado do ciclo do Follow
+/// (`pending` até o Accept, `accepted`, ou `rejected`).
+const MIGRATION_14: &str = r#"
+CREATE TABLE ap_following (
+    actor_uri TEXT PRIMARY KEY,
+    inbox_url TEXT NOT NULL,
+    shared_inbox_url TEXT,
+    state TEXT NOT NULL DEFAULT 'pending'
+        CHECK (state IN ('pending','accepted','rejected')),
+    followed_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_following_state ON ap_following(state);
 "#;
 
 /// Escrita da `syndication` pelo Micropub (ticket #76, SPEC-028):

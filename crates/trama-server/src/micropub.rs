@@ -48,7 +48,8 @@ use trama_core::{
 use trama_media::MediaError;
 
 use crate::api_auth::{
-    authenticate_bearer, authorize_api, require_scope, SCOPE_MEDIA_UPLOAD, SCOPE_POST_WRITE,
+    authenticate_bearer, authorize_api, require_scope, SCOPE_FOLLOW_WRITE, SCOPE_MEDIA_UPLOAD,
+    SCOPE_POST_WRITE,
 };
 use crate::compose::{
     apply_draft, create_entry, enrich_local_media, is_draft, is_live, mime_guess, now,
@@ -1277,18 +1278,71 @@ fn micropub_action(
     }
 }
 
+/// `action=follow`/`action=unfollow` (#101, SPEC-035): seguir e
+/// desfazer actor remoto, atrás do escopo próprio `follow:write`.
+/// O alvo é o campo `target` (handle, `acct:` ou URI do actor),
+/// como o `url` é o alvo das ações de gestão. Sucesso do follow é
+/// `202` com o estado da relação — `pending` até o `Accept`
+/// voltar pelo inbox; do unfollow, `204`, como o delete.
+async fn micropub_follow_action(
+    state: &AppState,
+    action: &str,
+    target: Option<String>,
+) -> Response {
+    let Some(profile) = crate::activitypub::ap_profile(state) else {
+        return micropub_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "server_error",
+            "instância ainda não configurada",
+        );
+    };
+    let Some(target) = target
+        .map(|target| target.trim().to_string())
+        .filter(|target| !target.is_empty())
+    else {
+        return invalid_request("campo target ausente");
+    };
+    let response = match action {
+        "follow" => match crate::ap_follow::follow_remote(state, &profile, &target).await {
+            Ok(relacao) => (
+                StatusCode::ACCEPTED,
+                Json(serde_json::json!({
+                    "status": relacao.state,
+                    "actor": relacao.actor_uri,
+                    "state": relacao.state,
+                })),
+            )
+                .into_response(),
+            Err(message) => return invalid_request(&message),
+        },
+        _ => match crate::ap_follow::unfollow_remote(state, &profile, &target).await {
+            Ok(_) => StatusCode::NO_CONTENT.into_response(),
+            Err(message) => return invalid_request(&message),
+        },
+    };
+    if state.spawn_worker {
+        if let Some(signer) = &state.signer {
+            crate::spawn_ap_delivery(state.store.clone(), state.fetcher.clone(), signer.clone());
+        }
+    }
+    response
+}
+
 /// POST /micropub: sem `action`, cria note/article/photo (#40,
-/// #41); com `action`, despacha a gestão do post (#42). A régua
-/// roda antes do parsing — sem token válido nem o corpo é lido
-/// como pedido.
+/// #41); com `action`, despacha a gestão do post (#42) ou o
+/// seguir remoto (#101). A régua roda antes de qualquer operação:
+/// autentica o Bearer, lê só o nome da ação para escolher o
+/// escopo dela (`follow:write` para follow/unfollow, `post:write`
+/// para o resto) e confere o escopo antes de operar.
 pub async fn micropub_post(
     Extension(state): Extension<Arc<AppState>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    if let Err(response) = authorize_api(&state, &headers, SCOPE_POST_WRITE) {
-        return response;
-    }
+    let info = match authenticate_bearer(&state, &headers) {
+        Ok(info) => info,
+        Err(response) => return response,
+    };
     let is_json = headers
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
@@ -1306,7 +1360,23 @@ pub async fn micropub_post(
                 return invalid_request("action precisa ser texto");
             };
             let action = action.to_string();
+            if matches!(action.as_str(), "follow" | "unfollow") {
+                if let Err(response) = require_scope(&info, SCOPE_FOLLOW_WRITE) {
+                    return response;
+                }
+                let target = object
+                    .get("target")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string);
+                return micropub_follow_action(&state, &action, target).await;
+            }
+            if let Err(response) = require_scope(&info, SCOPE_POST_WRITE) {
+                return response;
+            }
             return micropub_action(&state, &action, |name| action_from_json(object, name));
+        }
+        if let Err(response) = require_scope(&info, SCOPE_POST_WRITE) {
+            return response;
         }
         return micropub_create_draft(&state, draft_from_json(&value));
     }
@@ -1317,7 +1387,23 @@ pub async fn micropub_post(
         .map(|(_, value)| value.trim().to_string())
         .filter(|value| !value.is_empty());
     if let Some(action) = action {
+        if matches!(action.as_str(), "follow" | "unfollow") {
+            if let Err(response) = require_scope(&info, SCOPE_FOLLOW_WRITE) {
+                return response;
+            }
+            let target = pairs
+                .iter()
+                .find(|(key, _)| key == "target")
+                .map(|(_, value)| value.clone());
+            return micropub_follow_action(&state, &action, target).await;
+        }
+        if let Err(response) = require_scope(&info, SCOPE_POST_WRITE) {
+            return response;
+        }
         return micropub_action(&state, &action, |name| action_from_form(&pairs, name));
+    }
+    if let Err(response) = require_scope(&info, SCOPE_POST_WRITE) {
+        return response;
     }
     micropub_create_draft(&state, draft_from_form(&pairs))
 }
