@@ -604,7 +604,10 @@ async fn a_segue_b_pelo_micropub_e_o_post_de_b_chega_em_a() {
     let seguiu = pump_until(&a, &b, Duration::from_secs(60), || {
         b.store
             .followers(Some("accepted"))
-            .map(|list| list.iter().any(|f| f.actor_uri == format!("{}/ap/actor", a.base_url)))
+            .map(|list| {
+                list.iter()
+                    .any(|f| f.actor_uri == format!("{}/ap/actor", a.base_url))
+            })
             .unwrap_or(false)
             && a.store
                 .following(Some("accepted"))

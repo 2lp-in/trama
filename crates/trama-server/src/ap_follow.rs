@@ -24,43 +24,6 @@ fn now_unix() -> i64 {
         .unwrap_or(0)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn now_unix_eh_o_agora_de_verdade() {
-        // É dele que saem a data do fetch assinado e a janela de
-        // assinatura: um valor fixo ou zerado quebraria o
-        // authorized fetch contra instância em modo seguro.
-        let real = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs() as i64;
-        assert!((now_unix() - real).abs() < 60);
-    }
-
-    #[test]
-    fn alvo_aceita_handle_acct_e_uri_e_recusa_o_resto() {
-        assert!(matches!(parse_target("@maria@x.exemplo"), Ok(Target::Acct(_))));
-        assert!(matches!(parse_target("maria@x.exemplo"), Ok(Target::Acct(_))));
-        assert!(matches!(
-            parse_target("acct:maria@x.exemplo"),
-            Ok(Target::Acct(_))
-        ));
-        assert!(matches!(
-            parse_target("https://x.exemplo/users/maria"),
-            Ok(Target::Uri(_))
-        ));
-        assert!(parse_target("").is_err());
-        assert!(parse_target("maria").is_err());
-        assert!(parse_target("acct:@x.exemplo").is_err());
-        assert!(parse_target("acct:maria@").is_err());
-        assert!(parse_target("@maria@").is_err());
-        assert!(parse_target("maria@@x.exemplo").is_err());
-    }
-}
-
 /// O alvo normalizado: `acct:` para resolver por WebFinger, ou a
 /// URI do actor para buscar direto. Handle com ou sem a arroba
 /// inicial vira `acct:`; qualquer outra forma é erro nomeado.
@@ -75,7 +38,10 @@ fn parse_target(target: &str) -> Result<Target, String> {
         return Err("campo target ausente".to_string());
     }
     if let Some(acct) = target.strip_prefix("acct:") {
-        if acct.split_once('@').is_some_and(|(user, host)| !user.is_empty() && !host.is_empty()) {
+        if acct
+            .split_once('@')
+            .is_some_and(|(user, host)| !user.is_empty() && !host.is_empty())
+        {
             return Ok(Target::Acct(acct.to_string()));
         }
         return Err(format!("acct inválido: {target}"));
@@ -238,4 +204,47 @@ pub(crate) async fn unfollow_remote(
     let undo = undo_follow_activity(profile, &relacao.actor_uri);
     enqueue_activity(&state.store, &relacao.inbox_url, &undo, &now)?;
     Ok(relacao)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn now_unix_eh_o_agora_de_verdade() {
+        // É dele que saem a data do fetch assinado e a janela de
+        // assinatura: um valor fixo ou zerado quebraria o
+        // authorized fetch contra instância em modo seguro.
+        let real = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        assert!((now_unix() - real).abs() < 60);
+    }
+
+    #[test]
+    fn alvo_aceita_handle_acct_e_uri_e_recusa_o_resto() {
+        assert!(matches!(
+            parse_target("@maria@x.exemplo"),
+            Ok(Target::Acct(_))
+        ));
+        assert!(matches!(
+            parse_target("maria@x.exemplo"),
+            Ok(Target::Acct(_))
+        ));
+        assert!(matches!(
+            parse_target("acct:maria@x.exemplo"),
+            Ok(Target::Acct(_))
+        ));
+        assert!(matches!(
+            parse_target("https://x.exemplo/users/maria"),
+            Ok(Target::Uri(_))
+        ));
+        assert!(parse_target("").is_err());
+        assert!(parse_target("maria").is_err());
+        assert!(parse_target("acct:@x.exemplo").is_err());
+        assert!(parse_target("acct:maria@").is_err());
+        assert!(parse_target("@maria@").is_err());
+        assert!(parse_target("maria@@x.exemplo").is_err());
+    }
 }

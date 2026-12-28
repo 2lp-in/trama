@@ -1322,11 +1322,7 @@ async fn micropub_follow_action(
     };
     if state.spawn_worker {
         if let Some(signer) = &state.signer {
-            crate::spawn_ap_delivery(
-                state.store.clone(),
-                state.fetcher.clone(),
-                signer.clone(),
-            );
+            crate::spawn_ap_delivery(state.store.clone(), state.fetcher.clone(), signer.clone());
         }
     }
     response

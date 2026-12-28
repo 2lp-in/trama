@@ -156,7 +156,10 @@ fn token(store: &SqliteStore, scopes: &[&str]) -> String {
     .token
 }
 
-async fn our_server(store: SqliteStore, remote_addr: SocketAddr) -> (SocketAddr, GuardedFetcher, ApSigner) {
+async fn our_server(
+    store: SqliteStore,
+    remote_addr: SocketAddr,
+) -> (SocketAddr, GuardedFetcher, ApSigner) {
     let fetcher = GuardedFetcher::for_tests([remote_addr]);
     let signer = ApSigner::new(OUR_KEY_ID.to_string(), operator_key().0.clone()).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -208,8 +211,7 @@ async fn post_micropub(
     body: &str,
 ) -> HttpResult {
     let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
-    let mut raw =
-        format!("POST /micropub HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n");
+    let mut raw = "POST /micropub HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n".to_string();
     if let Some(value) = authorization {
         raw.push_str(&format!("Authorization: Bearer {value}\r\n"));
     }
