@@ -110,6 +110,9 @@ No molde da casa (storage + inbox assinado com fixture remota):
   -D warnings` limpos; `cccp check --strict` com só as 6 falhas
   pré-existentes conhecidas (GOSPLAN-007/008/009,
   KOLLONTAI-001/011/018), nenhuma nova.
+- Laudo de fechamento (ph9) no corpo do commit de fechamento e
+  postado na íntegra no ticket #102; merge pela forja após a CI
+  do GitHub verde no head exato do PR.
 - Registro lateral: a primeira baseline da mutação expôs dois
   testes legados de migração (12/13) que não derrubavam a tabela
   nova ao montar o estado legado — corrigidos na mesma fatia
