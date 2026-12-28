@@ -47,7 +47,7 @@ use trama_adapter_activitypub::{
 };
 use trama_core::{IncomingReactionCandidate, Protocol, ReactionActor, ReactionType};
 use trama_reactions::ReactionIngestor;
-use trama_storage_sqlite::{RemoteActor, SqliteStore};
+use trama_storage_sqlite::{RemoteActor, RemotePost, SqliteStore};
 use url::Url;
 
 use crate::ap_delivery::{enqueue_accept, fetch_remote_document};
@@ -580,6 +580,41 @@ fn reaction_actor(doc: &RemoteActorDoc) -> ReactionActor {
     }
 }
 
+/// Monta o post remoto da caixa própria (#102, SPEC-036): o
+/// conteúdo passa pela mesma sanitização do pipeline único de
+/// reações (`sanitize_html`, allowlist) com o mesmo teto de
+/// 10 000 caracteres do ingestor — uma allowlist só na casa.
+fn remote_post_from_object(
+    doc: &RemoteActorDoc,
+    object: &Value,
+    object_type: &str,
+    activity: &Value,
+    now: &str,
+) -> RemotePost {
+    let content_html = text(object, "content").map(|html| {
+        let clean = trama_adapter_indieweb::sanitize_html(&html);
+        clean.chars().take(10_000).collect::<String>()
+    });
+    RemotePost {
+        id: text(object, "id").unwrap_or_default(),
+        actor_uri: doc.id.clone(),
+        object_type: object_type.to_string(),
+        name: text(object, "name"),
+        content_html,
+        url: object
+            .get("url")
+            .and_then(value_id)
+            .or_else(|| text(object, "id")),
+        published_at: text(object, "published")
+            .or_else(|| text(activity, "published"))
+            .unwrap_or_else(|| now.to_string()),
+        ingested_at: now.to_string(),
+        updated_at: now.to_string(),
+        deleted_at: None,
+        raw_payload: Some(activity.to_string()),
+    }
+}
+
 fn create_or_update(
     store: &SqliteStore,
     profile: &ApProfile,
@@ -616,6 +651,41 @@ fn create_or_update(
     let existing = store
         .reaction_by_external(Protocol::ActivityPub, &object_id)
         .map_err(|error| error.to_string())?;
+    // Post remoto avulso de seguido (ticket #102, SPEC-036): sem
+    // reação existente, o objeto mora na caixa própria quando já
+    // vive lá (é o Update dele) ou quando é avulso de verdade
+    // (sem inReplyTo) e o autor tem following `accepted`. Nos
+    // demais casos sem âncora, vale o descarte de sempre abaixo.
+    if existing.is_none() {
+        let remote = store
+            .remote_post_by_id(&object_id)
+            .map_err(|error| error.to_string())?;
+        if let Some(remote) = &remote {
+            if remote.deleted_at.is_none() {
+                let post = remote_post_from_object(doc, object, &object_type, activity, now);
+                store
+                    .upsert_remote_post(&post)
+                    .map_err(|error| error.to_string())?;
+            }
+            // Tombstonado: não ressuscita nem vira reação.
+            return Ok(());
+        }
+        let avulso = object.get("inReplyTo").and_then(value_id).is_none();
+        if avulso {
+            let aceito = store
+                .following_one(&doc.id)
+                .map_err(|error| error.to_string())?
+                .map(|relacao| relacao.state == "accepted")
+                .unwrap_or(false);
+            if aceito {
+                let post = remote_post_from_object(doc, object, &object_type, activity, now);
+                store
+                    .upsert_remote_post(&post)
+                    .map_err(|error| error.to_string())?;
+            }
+            return Ok(());
+        }
+    }
     let mut target_identifiers: Vec<String> = Vec::new();
     if let Some(target) = object.get("inReplyTo").and_then(value_id) {
         target_identifiers.push(target);
@@ -713,6 +783,14 @@ fn delete(
         store
             .remove_following(&doc.id)
             .map_err(|error| error.to_string())?;
+        return Ok(());
+    }
+    // Post remoto da caixa própria (#102, SPEC-036): o Delete dele
+    // tombstona o post remoto, não uma reação.
+    if store
+        .tombstone_remote_post(&target, now)
+        .map_err(|error| error.to_string())?
+    {
         return Ok(());
     }
     ReactionIngestor::new(store)

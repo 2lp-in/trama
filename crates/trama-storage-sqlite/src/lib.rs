@@ -228,6 +228,28 @@ pub struct ApFollowing {
     pub updated_at: String,
 }
 
+/// Post remoto de actor seguido (ticket #102, SPEC-036): o post
+/// avulso persistido na caixa própria `ap_remote_posts`.
+/// `content_html` já nasce sanitizado na borda (a mesma allowlist
+/// do pipeline de reações); `deleted_at` é o tombstone do
+/// `Delete` remoto.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemotePost {
+    /// Id canônico do objeto remoto (PK, dedup por ele).
+    pub id: String,
+    pub actor_uri: String,
+    /// `Note` ou `Article`.
+    pub object_type: String,
+    pub name: Option<String>,
+    pub content_html: Option<String>,
+    pub url: Option<String>,
+    pub published_at: String,
+    pub ingested_at: String,
+    pub updated_at: String,
+    pub deleted_at: Option<String>,
+    pub raw_payload: Option<String>,
+}
+
 /// Origem de um token criado direto pela operadora (CLI): o valor
 /// que a migração 9 dá às linhas que já existiam.
 pub const TOKEN_ORIGIN_API: &str = "api";
@@ -1716,6 +1738,148 @@ impl SqliteStore {
             .execute(
                 "DELETE FROM ap_following WHERE actor_uri = ?1",
                 params![actor_uri],
+            )
+            .map_err(map_err)?;
+        Ok(changed > 0)
+    }
+
+    // ---- Posts remotos de seguidos (ticket #102, SPEC-036) --------------
+
+    /// Grava/atualiza um post remoto, com dedup pelo id canônico.
+    /// `ingested_at` fica o da primeira chegada. Linha tombstonada
+    /// não é tocada: post apagado na origem não ressuscita em
+    /// replay nem em `Update` tardio. Devolve se a linha viva
+    /// existe ao fim (gravou/atualizou ou já vivia).
+    pub fn upsert_remote_post(&self, post: &RemotePost) -> Result<bool> {
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO ap_remote_posts
+                 (id, actor_uri, object_type, name, content_html, url,
+                  published_at, ingested_at, updated_at, deleted_at, raw_payload)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,NULL,?10)
+             ON CONFLICT (id) DO UPDATE SET
+                 actor_uri = excluded.actor_uri,
+                 object_type = excluded.object_type,
+                 name = excluded.name,
+                 content_html = excluded.content_html,
+                 url = excluded.url,
+                 published_at = excluded.published_at,
+                 updated_at = excluded.updated_at,
+                 raw_payload = excluded.raw_payload
+             WHERE ap_remote_posts.deleted_at IS NULL",
+            params![
+                post.id,
+                post.actor_uri,
+                post.object_type,
+                post.name,
+                post.content_html,
+                post.url,
+                post.published_at,
+                post.ingested_at,
+                post.updated_at,
+                post.raw_payload,
+            ],
+        )
+        .map_err(map_err)?;
+        // Na mesma conexão (o lock não é reentrante): a linha só
+        // conta como gravada se estiver viva ao fim.
+        let deleted_at: Option<Option<String>> = conn
+            .query_row(
+                "SELECT deleted_at FROM ap_remote_posts WHERE id = ?1",
+                params![post.id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_err)?;
+        Ok(matches!(deleted_at, Some(None)))
+    }
+
+    fn row_to_remote_post(row: &rusqlite::Row<'_>) -> rusqlite::Result<RemotePost> {
+        Ok(RemotePost {
+            id: row.get(0)?,
+            actor_uri: row.get(1)?,
+            object_type: row.get(2)?,
+            name: row.get(3)?,
+            content_html: row.get(4)?,
+            url: row.get(5)?,
+            published_at: row.get(6)?,
+            ingested_at: row.get(7)?,
+            updated_at: row.get(8)?,
+            deleted_at: row.get(9)?,
+            raw_payload: row.get(10)?,
+        })
+    }
+
+    /// Um post remoto pelo id canônico, vivo ou tombstonado.
+    pub fn remote_post_by_id(&self, id: &str) -> Result<Option<RemotePost>> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, actor_uri, object_type, name, content_html, url,
+                        published_at, ingested_at, updated_at, deleted_at, raw_payload
+                 FROM ap_remote_posts WHERE id = ?1",
+            )
+            .map_err(map_err)?;
+        let post = stmt
+            .query_row(params![id], Self::row_to_remote_post)
+            .optional()
+            .map_err(map_err)?;
+        Ok(post)
+    }
+
+    /// Um post remoto **vivo** pela referência da operadora/bancada:
+    /// o id canônico ou a URL pública do objeto. Tombstone não
+    /// resolve — para quem lê, o post apagado não existe.
+    pub fn remote_post_by_reference(&self, reference: &str) -> Result<Option<RemotePost>> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, actor_uri, object_type, name, content_html, url,
+                        published_at, ingested_at, updated_at, deleted_at, raw_payload
+                 FROM ap_remote_posts
+                 WHERE (id = ?1 OR url = ?1) AND deleted_at IS NULL
+                 ORDER BY CASE WHEN id = ?1 THEN 0 ELSE 1 END
+                 LIMIT 1",
+            )
+            .map_err(map_err)?;
+        let post = stmt
+            .query_row(params![reference], Self::row_to_remote_post)
+            .optional()
+            .map_err(map_err)?;
+        Ok(post)
+    }
+
+    /// Os posts remotos vivos de um actor, mais recentes primeiro.
+    pub fn remote_posts_by_actor(&self, actor_uri: &str) -> Result<Vec<RemotePost>> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, actor_uri, object_type, name, content_html, url,
+                        published_at, ingested_at, updated_at, deleted_at, raw_payload
+                 FROM ap_remote_posts
+                 WHERE actor_uri = ?1 AND deleted_at IS NULL
+                 ORDER BY published_at DESC, id DESC",
+            )
+            .map_err(map_err)?;
+        let rows = stmt
+            .query_map(params![actor_uri], Self::row_to_remote_post)
+            .map_err(map_err)?
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(map_err)?;
+        Ok(rows)
+    }
+
+    /// Tombstone de um post remoto pela referência (id canônico ou
+    /// URL): o `Delete` remoto apaga o post vivo. Devolve se havia
+    /// post vivo para tombar.
+    pub fn tombstone_remote_post(&self, reference: &str, now: &str) -> Result<bool> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE ap_remote_posts
+                 SET deleted_at = ?2, updated_at = ?2
+                 WHERE (id = ?1 OR url = ?1) AND deleted_at IS NULL",
+                params![reference, now],
             )
             .map_err(map_err)?;
         Ok(changed > 0)
