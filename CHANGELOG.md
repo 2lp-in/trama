@@ -8,6 +8,14 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
 
 ### Adicionado
 
+- Card social do projeto em `assets/banner.png` (#79): o banner
+  novo da Banca (1200×630, modelo GOST §9.3 — só nome + tagline,
+  sem badges nem URLs impressas) gravado byte-idêntico ao original
+  (21.622 bytes, sha256
+  `5bc3c4df072b0bb69779a611ef61b3d7c58eccb3396983c1cdffc5c2f54c420b`),
+  na primeira localização canônica do `.gost/rules.toml` — sana a
+  falha GOSPLAN-008 (banner ausente). Sem `site/` (GOSPLAN-007 é
+  frente separada).
 - Leitura de reações por entrada via API (#105, SPEC-038):
   `GET /micropub?q=reactions&url=<canônica>` atrás do escopo
   `reactions:read` — a primeira rota a exigir o escopo que o
