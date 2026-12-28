@@ -836,3 +836,31 @@ pub(crate) async fn token_verify(
         Err(response) => response,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn descricao_de_cada_escopo_suportado() {
+        // A tela de consentimento mostra a descrição de cada
+        // escopo concedível: escopo suportado sem descrição (ou
+        // com descrição trocada) mentiria para a operadora na
+        // hora de consentir.
+        assert_eq!(scope_description("post:write"), "publicar e editar posts");
+        assert_eq!(scope_description("media:upload"), "enviar mídia");
+        assert_eq!(
+            scope_description("reactions:read"),
+            "ler as reações recebidas"
+        );
+        assert_eq!(
+            scope_description("reactions:write"),
+            "enviar reações de silos (backfeed)"
+        );
+        assert_eq!(
+            scope_description("follow:write"),
+            "seguir contas remotas no Fediverso"
+        );
+        assert_eq!(scope_description("create"), "");
+    }
+}

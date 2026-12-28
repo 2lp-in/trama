@@ -1008,6 +1008,48 @@ async fn reject_de_follow_nosso_marca_rejected_e_accept_alheio_e_ignorado() {
         "pending"
     );
 
+    // Meio-caminho também não é nosso: Follow com actor = nós mas
+    // object = terceira (não quem assina), e Follow da Maria para
+    // ela mesma — nenhuma das duas metades sozinha fecha o nosso.
+    for (rotulo, objeto) in [
+        (
+            "nosso-mas-para-outra",
+            json!({
+                "id": format!("{base}/activities/follow-meio"),
+                "type": "Follow",
+                "actor": OUR_ACTOR,
+                "object": "https://outra.exemplo/users/eva"
+            }),
+        ),
+        (
+            "dela-para-ela",
+            json!({
+                "id": format!("{base}/activities/follow-dela"),
+                "type": "Follow",
+                "actor": actor_id(remote_addr),
+                "object": actor_id(remote_addr)
+            }),
+        ),
+    ] {
+        let accept = json!({
+            "id": format!("{base}/activities/accept-{rotulo}"),
+            "type": "Accept",
+            "actor": actor_id(remote_addr),
+            "object": objeto,
+        });
+        let (status, _) = post_activity_signed(our_addr, &accept, now_unix()).await;
+        assert_eq!(status, 202, "{rotulo}");
+        assert_eq!(
+            store
+                .following_one(&actor_id(remote_addr))
+                .unwrap()
+                .unwrap()
+                .state,
+            "pending",
+            "{rotulo}"
+        );
+    }
+
     // Reject do nosso Follow, referenciado só pelo id
     // determinístico dele: marca rejected.
     let profile = trama_adapter_activitypub::ApProfile {
