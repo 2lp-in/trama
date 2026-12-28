@@ -123,6 +123,37 @@ embute o `Block` inteiro num `Undo` de id próprio
   (`process_ap_due`) e pousa na inbox HTTP real da fixture
   remota — o caminho que uma segunda instância receberia.
 
+## Validação (2026-12-28)
+
+- Suíte completa do workspace verde: **337 testes, 0 falhas**,
+  com 7 testes novos (6 da fatia em `micropub_block` — escopo
+  401/403, efeitos e `Block` na inbox remota, actor desconhecido
+  sem atividade, domínio sem atividade e `Undo(Block)` no
+  desbloquear, inválido 400 sem gravar — e 1 da mutação, abaixo).
+- Mutação restrita ao diff (`cargo mutants --in-diff` direto):
+  42 mutantes — a primeira passada foi interrompida por restart
+  do runtime com 29 avaliados (28 pegos, 1 escapado:
+  `spawn_delivery -> ()` no painel, que nenhum teste exercia com
+  worker ligado); o teste novo do painel com worker
+  (`block_pelo_painel_com_worker_entrega_block_sem_bomba_manual`)
+  mata esse mutante, e a passada complementar dos 14 restantes
+  (o escapado + os 13 não avaliados) fechou 14/14 pegos. Saldo
+  final: **42 pegos, 0 escapando, 0 inviáveis, 0 timeouts**.
+- Higiene: `cargo fmt --check` e `clippy --all-targets
+  -D warnings` limpos; `cccp check --strict` com só as 6 falhas
+  pré-existentes conhecidas (GOSPLAN-007/008/009,
+  KOLLONTAI-001/011/018), nenhuma nova.
+- Laudo de fechamento (ph9) no corpo do commit de fechamento e
+  postado na íntegra no ticket #104; merge pela forja após a CI
+  do GitHub verde no head exato do PR.
+- Registro lateral: o ciclo foi interrompido duas vezes por
+  restart do runtime (a primeira deixou na árvore um mutante
+  injetado pelo `cargo-mutants` em `moderation.rs`, descartado
+  na auditoria da retomada — era artefato da ferramenta, não
+  código; a segunda matou a passada complementar a 29/42, e o
+  saldo foi fechado pela passada dirigida aos restantes, sem
+  refazer os já avaliados).
+
 ## Fora de escopo
 
 - Silenciar domínio por API (o painel tem; a bancada não pede

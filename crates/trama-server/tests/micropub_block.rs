@@ -611,13 +611,8 @@ async fn block_pelo_painel_com_worker_entrega_block_sem_bomba_manual() {
     let session = trama_identity::SessionSigner::from_secret(vec![7u8; 32]).unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let app = trama_server::router_with_admin(
-        store.clone(),
-        fetcher,
-        true,
-        Some(signer),
-        Some(session),
-    );
+    let app =
+        trama_server::router_with_admin(store.clone(), fetcher, true, Some(signer), Some(session));
     tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
@@ -642,7 +637,14 @@ async fn block_pelo_painel_com_worker_entrega_block_sem_bomba_manual() {
         login.cookie("trama_session").expect("cookie de sessão")
     );
 
-    let page = raw_request(addr, "GET", "/admin/moderation", Some(&session_cookie), None).await;
+    let page = raw_request(
+        addr,
+        "GET",
+        "/admin/moderation",
+        Some(&session_cookie),
+        None,
+    )
+    .await;
     assert_eq!(page.status, 200, "{}", page.body);
     let csrf = hidden_value(&page.body, "csrf").expect("csrf da moderação");
     let blocked = raw_request(

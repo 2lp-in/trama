@@ -8,6 +8,20 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
 
 ### Adicionado
 
+- Bloquear/desbloquear por API Micropub com emissão de `Block`
+  (#104, SPEC-037): `POST /micropub` com `action=block` /
+  `action=unblock` atrás do escopo novo `moderation:write`
+  (concedível via IndieAuth), com paridade de ator e domínio e
+  reusando o MESMO miolo do painel — o corpo de
+  `block_submit`/`unblock_submit` virou
+  `apply_block`/`apply_unblock` (blocklist + efeitos retroativos
+  da SPEC-011 + diário), e painel e API não divergem. Ao bloquear
+  um actor com relação conhecida (seguidora, seguido ou actor
+  remoto cacheado), a atividade `Block` assinada é enfileirada
+  pra inbox dele, com id determinístico derivado da URI do alvo;
+  desbloquear emite o `Undo(Block)` espelho. Bloqueio de domínio
+  segue local, sem atividade. O painel não muda de comportamento
+  — e passa a emitir o `Block` também, porque o miolo é um só.
 - Escopo `reactions:write` concedível via IndieAuth (#97):
   o escopo do backfeed (SPEC-032) entrou em
   `SUPPORTED_SCOPES` — passa a ser anunciado na metadata
