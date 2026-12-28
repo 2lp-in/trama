@@ -1510,10 +1510,65 @@ fn micropub_source(state: &AppState, url: &str) -> Response {
         Ok(Resolved::Deleted(_)) => {
             return invalid_request("post excluído não tem representação de origem");
         }
-        Ok(Resolved::Missing) => return post_not_found(),
+        Ok(Resolved::Missing) => {
+            // Post remoto de seguido (#102, SPEC-036): a mesma
+            // resolução por referência enxerga a caixa própria —
+            // é o `recebeu? <referência>` da bancada. Local tem
+            // precedência; remoto tombstonado não resolve.
+            match state.store.remote_post_by_reference(url) {
+                Ok(Some(post)) => return Json(remote_post_source_object(&post)).into_response(),
+                Ok(None) => return post_not_found(),
+                Err(_) => {
+                    return micropub_error(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "server_error",
+                        "falha ao ler o post remoto",
+                    )
+                }
+            }
+        }
         Err(response) => return response,
     };
     Json(entry_source_object(&entry, false)).into_response()
+}
+
+/// O objeto mf2 de um post remoto pro `q=source` (#102,
+/// SPEC-036): `h-entry` com o conteúdo sanitizado que mora na
+/// caixa, a data, a URL canônica e o autor remoto — o bastante
+/// para a bancada resolver corpus→post e mirar nele.
+fn remote_post_source_object(post: &trama_storage_sqlite::RemotePost) -> serde_json::Value {
+    let mut properties = serde_json::Map::new();
+    if let Some(name) = post
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
+        properties.insert("name".to_string(), serde_json::json!([name]));
+    }
+    if let Some(content) = post
+        .content_html
+        .as_deref()
+        .filter(|content| !content.is_empty())
+    {
+        properties.insert("content".to_string(), serde_json::json!([content]));
+    }
+    properties.insert(
+        "published".to_string(),
+        serde_json::json!([post.published_at.clone()]),
+    );
+    properties.insert(
+        "url".to_string(),
+        serde_json::json!([post.url.clone().unwrap_or_else(|| post.id.clone())]),
+    );
+    properties.insert(
+        "author".to_string(),
+        serde_json::json!([post.actor_uri.clone()]),
+    );
+    serde_json::json!({
+        "type": ["h-entry"],
+        "properties": properties,
+    })
 }
 
 /// O objeto mf2 de um post pro `q=source`: as propriedades

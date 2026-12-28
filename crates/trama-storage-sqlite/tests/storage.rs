@@ -5,7 +5,8 @@ use trama_core::{
     SyndicationRecord, SyndicationStatus, UniversalEntry, UniversalReaction, Visibility,
 };
 use trama_storage_sqlite::{
-    ActorProfile, ApFollower, ApFollowing, ApiToken, QueueItem, QueueStatus, SqliteStore,
+    ActorProfile, ApFollower, ApFollowing, ApiToken, QueueItem, QueueStatus, RemotePost,
+    SqliteStore,
 };
 
 fn entrada(id: &str, slug: &str) -> UniversalEntry {
@@ -414,7 +415,7 @@ fn seguindo_registra_estados_e_remove() {
     // anda por upsert preservando a data do pedido, a listagem
     // filtra por estado e a remoção apaga.
     let store = SqliteStore::open_in_memory().unwrap();
-    assert_eq!(store.schema_version().unwrap(), 14);
+    assert_eq!(store.schema_version().unwrap(), 15);
     let mut relacao = ApFollowing {
         actor_uri: "https://mastodon.exemplo/users/maria".to_string(),
         inbox_url: "https://mastodon.exemplo/users/maria/inbox".to_string(),
@@ -456,6 +457,98 @@ fn seguindo_registra_estados_e_remove() {
         .following_one("https://mastodon.exemplo/users/maria")
         .unwrap()
         .is_none());
+}
+
+#[test]
+fn post_remoto_dedup_por_id_tombstone_e_sem_ressurreicao() {
+    // #102 (SPEC-036): a caixa própria dos posts de seguidos —
+    // dedup pelo id canônico, resolução por id e por URL,
+    // tombstone pelo Delete e replay sobre tombstone não
+    // ressuscita.
+    let store = SqliteStore::open_in_memory().unwrap();
+    assert_eq!(store.schema_version().unwrap(), 15);
+    let mut post = RemotePost {
+        id: "https://mastodon.exemplo/users/maria/statuses/1".to_string(),
+        actor_uri: "https://mastodon.exemplo/users/maria".to_string(),
+        object_type: "Note".to_string(),
+        name: None,
+        content_html: Some("<p>versão um</p>".to_string()),
+        url: Some("https://mastodon.exemplo/@maria/1".to_string()),
+        published_at: "2026-12-28T11:00:00Z".to_string(),
+        ingested_at: "2026-12-28T11:00:01Z".to_string(),
+        updated_at: "2026-12-28T11:00:01Z".to_string(),
+        deleted_at: None,
+        raw_payload: Some("{}".to_string()),
+    };
+    assert!(store.upsert_remote_post(&post).unwrap());
+    assert_eq!(
+        store
+            .remote_post_by_reference("https://mastodon.exemplo/users/maria/statuses/1")
+            .unwrap(),
+        Some(post.clone())
+    );
+    assert_eq!(
+        store
+            .remote_post_by_reference("https://mastodon.exemplo/@maria/1")
+            .unwrap(),
+        Some(post.clone())
+    );
+
+    // Replay/Update com o mesmo id: atualiza sem duplicar e
+    // preserva a chegada original.
+    post.content_html = Some("<p>versão dois</p>".to_string());
+    post.ingested_at = "2026-12-28T11:05:00Z".to_string();
+    post.updated_at = "2026-12-28T11:05:00Z".to_string();
+    assert!(store.upsert_remote_post(&post).unwrap());
+    let lido = store
+        .remote_post_by_id("https://mastodon.exemplo/users/maria/statuses/1")
+        .unwrap()
+        .unwrap();
+    assert_eq!(lido.content_html.as_deref(), Some("<p>versão dois</p>"));
+    assert_eq!(lido.ingested_at, "2026-12-28T11:00:01Z");
+    assert_eq!(
+        store
+            .remote_posts_by_actor("https://mastodon.exemplo/users/maria")
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // Delete: tombstona, some da resolução e da lista do actor.
+    assert!(store
+        .tombstone_remote_post(
+            "https://mastodon.exemplo/users/maria/statuses/1",
+            "2026-12-28T11:10:00Z"
+        )
+        .unwrap());
+    assert!(!store
+        .tombstone_remote_post(
+            "https://mastodon.exemplo/users/maria/statuses/1",
+            "2026-12-28T11:11:00Z"
+        )
+        .unwrap());
+    assert!(store
+        .remote_post_by_reference("https://mastodon.exemplo/users/maria/statuses/1")
+        .unwrap()
+        .is_none());
+    assert!(store
+        .remote_posts_by_actor("https://mastodon.exemplo/users/maria")
+        .unwrap()
+        .is_empty());
+    let tomb = store
+        .remote_post_by_id("https://mastodon.exemplo/users/maria/statuses/1")
+        .unwrap()
+        .unwrap();
+    assert_eq!(tomb.deleted_at.as_deref(), Some("2026-12-28T11:10:00Z"));
+
+    // Replay sobre o tombstone não ressuscita.
+    assert!(!store.upsert_remote_post(&post).unwrap());
+    let depois = store
+        .remote_post_by_id("https://mastodon.exemplo/users/maria/statuses/1")
+        .unwrap()
+        .unwrap();
+    assert_eq!(depois.deleted_at.as_deref(), Some("2026-12-28T11:10:00Z"));
+    assert_eq!(depois.content_html.as_deref(), Some("<p>versão dois</p>"));
 }
 
 #[test]
@@ -556,13 +649,13 @@ fn banco_em_arquivo_persiste_e_migra_uma_vez() {
 
     {
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 14);
+        assert_eq!(store.schema_version().unwrap(), 15);
         store.save_entry(&entrada("e1", "nota")).unwrap();
     }
     {
         // Reabrir não reaplica migração nem perde dado.
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 14);
+        assert_eq!(store.schema_version().unwrap(), 15);
         assert!(store.entry_by_id("e1").unwrap().is_some());
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -1020,7 +1113,7 @@ fn migracao_12_libera_copias_de_tombstones_legados() {
     }
     {
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 14);
+        assert_eq!(store.schema_version().unwrap(), 15);
         // Da apagada, só o registro de pipeline resta.
         assert_eq!(store.syndications_of("e1").unwrap(), vec![registro("e1")]);
         // A viva não foi tocada.
@@ -1087,7 +1180,7 @@ fn migracao_13_libera_o_evento_password_reset() {
     }
     {
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 14);
+        assert_eq!(store.schema_version().unwrap(), 15);
         // Os eventos antigos sobrevivem à recriação da tabela.
         let kinds: Vec<String> = store
             .identity_events()

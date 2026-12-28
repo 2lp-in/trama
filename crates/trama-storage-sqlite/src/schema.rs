@@ -48,6 +48,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     MIGRATION_12,
     MIGRATION_13,
     MIGRATION_14,
+    MIGRATION_15,
 ];
 
 /// Backfeed (ticket #77, SPEC-032): as reações de silo moram na
@@ -158,6 +159,28 @@ CREATE TABLE ap_following (
     updated_at TEXT NOT NULL
 );
 CREATE INDEX idx_following_state ON ap_following(state);
+"#;
+
+/// Posts remotos de quem se segue (ticket #102, SPEC-036): a caixa
+/// própria dos posts avulsos de actors seguidos — fato recebido,
+/// endereçável pelo id canônico, com tombstone próprio para o
+/// `Delete` remoto não ressuscitar no replay.
+const MIGRATION_15: &str = r#"
+CREATE TABLE ap_remote_posts (
+    id TEXT PRIMARY KEY,
+    actor_uri TEXT NOT NULL,
+    object_type TEXT NOT NULL,
+    name TEXT,
+    content_html TEXT,
+    url TEXT,
+    published_at TEXT NOT NULL,
+    ingested_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT,
+    raw_payload TEXT
+);
+CREATE INDEX idx_remote_posts_actor ON ap_remote_posts(actor_uri, published_at DESC, id DESC);
+CREATE INDEX idx_remote_posts_url ON ap_remote_posts(url) WHERE url IS NOT NULL;
 "#;
 
 /// Escrita da `syndication` pelo Micropub (ticket #76, SPEC-028):
