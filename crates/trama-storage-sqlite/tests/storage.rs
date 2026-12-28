@@ -1210,3 +1210,29 @@ fn migracao_13_libera_o_evento_password_reset() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn configuracao_do_tenant_grava_le_e_sobrescreve_por_chave() {
+    // SPEC-039 (#117): a escolha de tema da operadora mora no
+    // banco do próprio tenant (tenant_settings), como as demais
+    // configurações do tenant — chave/valor, leitura ausente é
+    // None, sobrescrita vale a última.
+    let store = SqliteStore::open_in_memory().unwrap();
+    assert_eq!(store.tenant_setting("theme").unwrap(), None);
+    store.set_tenant_setting("theme", "casa").unwrap();
+    assert_eq!(
+        store.tenant_setting("theme").unwrap(),
+        Some("casa".to_string())
+    );
+    store.set_tenant_setting("theme", "mare").unwrap();
+    assert_eq!(
+        store.tenant_setting("theme").unwrap(),
+        Some("mare".to_string())
+    );
+    // Chave vizinha não se mistura com a do tema.
+    assert_eq!(store.tenant_setting("outra").unwrap(), None);
+
+    // Outro banco, outra casa: nada vaza entre tenants.
+    let vizinha = SqliteStore::open_in_memory().unwrap();
+    assert_eq!(vizinha.tenant_setting("theme").unwrap(), None);
+}

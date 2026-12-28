@@ -229,7 +229,11 @@ fn paginas_carregam_a_folha_padrao_embutida_sem_recurso_externo() {
         for trecho in [
             "<style>",
             "</style>",
-            "max-width: 42rem",
+            // SPEC-039: o visual da SPEC-029 vira o tema da casa —
+            // a largura de 42rem é variável do tema e a estrutura
+            // a lê por var().
+            "--trama-width: 42rem",
+            "max-width: var(--trama-width)",
             "prefers-color-scheme: dark",
             "max-width: 100%",
             "line-height",
