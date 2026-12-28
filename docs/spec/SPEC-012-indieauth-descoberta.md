@@ -64,8 +64,9 @@ configurado, o mesmo 503 das demais rotas):
   seria mentir sobre o #30.
 - `scopes_supported`: o vocabulário de escopos que os tokens do
   Trama já usam (formato `recurso:ação` da `trama-identity`,
-  lista canônica do ADR-005): `post:write`, `media:upload`,
-  `reactions:read`. A constante vive no servidor
+  lista canônica do ADR-005, ampliada pelo #97 com o escopo do
+  backfeed da SPEC-032): `post:write`, `media:upload`,
+  `reactions:read`, `reactions:write`. A constante vive no servidor
   (`indieauth::SUPPORTED_SCOPES`) e é a mesma que o #30 vai
   conferir na emissão.
 

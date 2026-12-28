@@ -140,6 +140,7 @@ o consentimento pode conceder menos:
 | `post:write` | criar e editar posts |
 | `media:upload` | enviar mídia |
 | `reactions:read` | ler as reações recebidas |
+| `reactions:write` | enviar reações de silos (backfeed) |
 
 Token válido sem o escopo da operação recebe `403`
 (`insufficient_scope`); token inválido ou revogado, `401`. As duas
