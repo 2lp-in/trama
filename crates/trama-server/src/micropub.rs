@@ -1809,10 +1809,7 @@ fn reaction_object(reaction: &UniversalReaction, target: &str) -> serde_json::Va
         serde_json::to_value(&reaction.actor).unwrap_or(serde_json::Value::Null),
     );
     object.insert("target".to_string(), serde_json::json!(target));
-    object.insert(
-        "url".to_string(),
-        serde_json::json!(reaction.external_id),
-    );
+    object.insert("url".to_string(), serde_json::json!(reaction.external_id));
     object.insert(
         "published".to_string(),
         serde_json::json!(reaction.created_at),
@@ -1906,9 +1903,9 @@ pub async fn micropub_query(
                 .filter(|url| !url.is_empty())
             {
                 Some(url) => micropub_reactions(&state, url),
-                None => invalid_request(
-                    "parâmetro url ausente: a leitura de reações é por entrada",
-                ),
+                None => {
+                    invalid_request("parâmetro url ausente: a leitura de reações é por entrada")
+                }
             }
         }
         Some("source") => {

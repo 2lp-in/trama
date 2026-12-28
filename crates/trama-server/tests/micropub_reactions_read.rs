@@ -262,7 +262,10 @@ async fn com_escopo_le_reacoes_vivas_com_tipo_actor_alvo_data_e_contagens() {
     assert_eq!(like["actor"]["native_id"], MARIA);
     assert_eq!(like["actor"]["handle"], "@maria@remoto.exemplo");
     assert_eq!(like["actor"]["name"], "Maria");
-    assert_eq!(like["actor"]["profile_url"], "https://remoto.exemplo/@maria");
+    assert_eq!(
+        like["actor"]["profile_url"],
+        "https://remoto.exemplo/@maria"
+    );
     assert_eq!(like["target"], ENTRY_URL);
     assert_eq!(
         like["url"],

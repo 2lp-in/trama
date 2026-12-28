@@ -119,6 +119,38 @@ nem conta; post vivo sem reações → lista vazia e `total` 0;
 sem `url` → `400`; post inexistente → `400`; post excluído →
 `400`.
 
+## Validação (2026-12-28)
+
+- Suíte completa do workspace verde: **346 testes, 0 falhas**
+  (337 do ciclo anterior + 9 novos em
+  `micropub_reactions_read`).
+- Mutação restrita ao diff (`cargo mutants --in-diff`
+  direto): 7 mutantes — 6 pegos de primeira; o escapado
+  (`> 0` → `>= 0` no filtro de contagens, que incluiria
+  tipos com zero em `counts`) morreu com o teste
+  fortalecido (o objeto `counts` tem exatamente as chaves
+  dos tipos presentes + `total`), provado por injeção
+  manual idêntica à do cargo-mutants: o teste de leitura
+  falha com o mutante e passa sem ele. Saldo: **7 pegos, 0
+  escapando, 0 inviáveis, 0 timeouts**. Árvore auditada
+  limpa depois das passadas, sem resíduo de mutante.
+- Higiene: `cargo fmt --check` e `clippy --all-targets
+  -D warnings` limpos; `cccp check --strict` com só as 6
+  falhas pré-existentes conhecidas (GOSPLAN-007/008/009,
+  KOLLONTAI-001/011/018), nenhuma nova.
+- Laudo de fechamento (ph9) no corpo do commit de
+  fechamento e postado na íntegra no ticket #105; merge
+  pela forja após a CI do GitHub verde no head exato do PR.
+- Registro lateral: a primeira tentativa de commit da ph5
+  foi barrada pela guarda de prova de vermelho com os 9
+  testes "ainda vermelhos" — a causa era ambiental, não de
+  código nem da guarda: o `target/` do repo tinha inchado
+  a ~79G e estourado a cota de disco da VM (EDQUOT), e
+  qualquer compilação nova falhava, inclusive as da guarda.
+  Removido o `target/` (artefato de build) e reconstruído,
+  a guarda leu os testes verdes e o ciclo seguiu. Sem
+  defeito de ferramenta: nada a ticketar no cccp.
+
 ## Fora de escopo
 
 - Listar reações de várias entradas de uma vez ou paginar a
