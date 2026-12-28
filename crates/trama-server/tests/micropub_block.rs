@@ -519,3 +519,164 @@ async fn block_invalido_e_400_sem_gravar() {
     assert!(store.moderation_log_recent(10).unwrap().is_empty());
     assert!(store.queue_recent(10).unwrap().is_empty());
 }
+
+// ---- Painel com worker: o disparo em background é da moderação ---------------
+
+struct RawResult {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+impl RawResult {
+    fn cookie(&self, name: &str) -> Option<String> {
+        self.headers
+            .iter()
+            .filter(|(key, _)| key.eq_ignore_ascii_case("set-cookie"))
+            .find_map(|(_, value)| {
+                value
+                    .split(';')
+                    .next()
+                    .and_then(|pair| pair.strip_prefix(&format!("{name}=")))
+                    .map(str::to_string)
+            })
+    }
+}
+
+async fn raw_request(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    cookie: Option<&str>,
+    body: Option<&str>,
+) -> RawResult {
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let mut raw = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n");
+    if let Some(cookie) = cookie {
+        raw.push_str(&format!("Cookie: {cookie}\r\n"));
+    }
+    if let Some(body) = body {
+        raw.push_str("Content-Type: application/x-www-form-urlencoded\r\n");
+        raw.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    raw.push_str("\r\n");
+    if let Some(body) = body {
+        raw.push_str(body);
+    }
+    stream.write_all(raw.as_bytes()).await.unwrap();
+    let mut text = String::new();
+    stream.read_to_string(&mut text).await.unwrap();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    let status: u16 = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .unwrap_or(0);
+    let headers = head
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            line.split_once(':')
+                .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+        })
+        .collect();
+    RawResult {
+        status,
+        headers,
+        body: body.to_string(),
+    }
+}
+
+fn hidden_value(html: &str, name: &str) -> Option<String> {
+    let marker = format!("name=\"{name}\" value=\"");
+    let start = html.find(&marker)? + marker.len();
+    let end = html[start..].find('"')? + start;
+    Some(html[start..end].to_string())
+}
+
+/// Bloquear PELO PAINEL com a instância rodando com worker: quem
+/// entrega o `Block` na inbox remota é o disparo em background da
+/// própria moderação (`spawn_delivery`), sem bomba manual na fila.
+/// É o mutante `spawn_delivery -> ()` que este teste existe para
+/// pegar: sem o disparo, a atividade fica na fila e nada chega.
+#[tokio::test]
+async fn block_pelo_painel_com_worker_entrega_block_sem_bomba_manual() {
+    const PASSWORD: &str = "senha-forte-104";
+    let (remote, remote_addr) = remote_router().await;
+    let store = our_store();
+    trama_identity::set_initial_password(&store, PASSWORD, NOW).unwrap();
+    seed_follower_and_reaction(&store, remote_addr);
+    let fetcher = GuardedFetcher::for_tests([remote_addr]);
+    let signer = ApSigner::new(OUR_KEY_ID.to_string(), operator_key().0.clone()).unwrap();
+    let session = trama_identity::SessionSigner::from_secret(vec![7u8; 32]).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = trama_server::router_with_admin(
+        store.clone(),
+        fetcher,
+        true,
+        Some(signer),
+        Some(session),
+    );
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    let alvo = actor_id(remote_addr);
+
+    // Login da operadora (página -> csrf + cookie -> sessão).
+    let page = raw_request(addr, "GET", "/admin/login", None, None).await;
+    assert_eq!(page.status, 200, "{}", page.body);
+    let csrf = hidden_value(&page.body, "csrf").expect("csrf do login");
+    let csrf_cookie = page.cookie("trama_csrf").expect("cookie csrf");
+    let login = raw_request(
+        addr,
+        "POST",
+        "/admin/login",
+        Some(&format!("trama_csrf={csrf_cookie}")),
+        Some(&form(&[("password", PASSWORD), ("csrf", &csrf)])),
+    )
+    .await;
+    assert_eq!(login.status, 303, "{}", login.body);
+    let session_cookie = format!(
+        "trama_session={}",
+        login.cookie("trama_session").expect("cookie de sessão")
+    );
+
+    let page = raw_request(addr, "GET", "/admin/moderation", Some(&session_cookie), None).await;
+    assert_eq!(page.status, 200, "{}", page.body);
+    let csrf = hidden_value(&page.body, "csrf").expect("csrf da moderação");
+    let blocked = raw_request(
+        addr,
+        "POST",
+        "/admin/moderation/block",
+        Some(&session_cookie),
+        Some(&form(&[
+            ("csrf", &csrf),
+            ("kind", "actor"),
+            ("value", &alvo),
+            ("reason", "spam"),
+        ])),
+    )
+    .await;
+    assert_eq!(blocked.status, 303, "{}", blocked.body);
+    assert_eq!(store.blocklist().unwrap().len(), 1);
+
+    // Sem pump: a entrega tem que acontecer sozinha, pelo disparo.
+    let mut captured = remote.captured();
+    for _ in 0..150 {
+        if !captured.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        captured = remote.captured();
+    }
+    assert_eq!(
+        captured.len(),
+        1,
+        "o Block do painel não chegou sem bomba manual"
+    );
+    let block: Value = serde_json::from_str(&captured[0]).unwrap();
+    assert_eq!(block["type"], "Block");
+    assert_eq!(block["actor"], OUR_ACTOR);
+    assert_eq!(block["object"], alvo);
+}
