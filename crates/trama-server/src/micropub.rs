@@ -26,6 +26,15 @@
 //! storage (`restore_entry`). O `q=source` devolve a
 //! representação de origem do post vivo, atrás de `post:write`.
 //!
+//! Leitura de reações recebidas (ticket #105, SPEC-038): o
+//! `GET /micropub?q=reactions&url=<canônica>` devolve as
+//! reações vivas da entrada em JSON, atrás da régua com o
+//! escopo `reactions:read` — o escopo que existia desde o
+//! ADR-005 sem nenhuma rota o exigir. A leitura é a caixa
+//! unificada (`unified_inbox`, SPEC-008) com o filtro padrão,
+//! a mesma que a página canônica e o painel consomem: só
+//! vivas, com contagens por tipo explícitas da mesma consulta.
+//!
 //! Reações próprias (ticket #43, SPEC-019): as propriedades
 //! `in-reply-to`, `like-of`, `repost-of` e `bookmark-of` viram
 //! o `InteractionContext` do rascunho e mandam no tipo da
@@ -43,19 +52,20 @@ use axum::response::{IntoResponse, Json, Response};
 use serde::Deserialize;
 use trama_core::{
     EntryType, EntryValidator, InteractionContext, MediaAttachment, MediaKind, Protocol,
-    SyndicationRecord, SyndicationStatus, UniversalEntry, Visibility, RESERVED_SLUGS,
+    SyndicationRecord, SyndicationStatus, UniversalEntry, UniversalReaction, Visibility,
+    RESERVED_SLUGS,
 };
 use trama_media::MediaError;
 
 use crate::api_auth::{
     authenticate_bearer, authorize_api, require_scope, SCOPE_FOLLOW_WRITE, SCOPE_MEDIA_UPLOAD,
-    SCOPE_MODERATION_WRITE, SCOPE_POST_WRITE,
+    SCOPE_MODERATION_WRITE, SCOPE_POST_WRITE, SCOPE_REACTIONS_READ,
 };
 use crate::compose::{
     apply_draft, create_entry, enrich_local_media, is_draft, is_live, mime_guess, now,
     publish_effects, soft_delete_entry, CreateEntryError, EntryDraft,
 };
-use crate::AppState;
+use crate::{unified_inbox, AppState, InboxFilter};
 
 /// Erro no formato Micropub/OAuth: `error` nomeado e
 /// `error_description` sóbria, sem detalhe interno.
@@ -1776,6 +1786,88 @@ fn micropub_source_list(state: &AppState, limit: Option<u32>, offset: Option<u32
     Json(serde_json::json!({ "items": items })).into_response()
 }
 
+/// O objeto JSON de uma reação viva (`q=reactions`, #105):
+/// tipo e protocolo nos nomes canônicos do modelo, o ator
+/// serializado como o modelo o define (campos ausentes
+/// omitidos), o alvo (a URL canônica da entrada), a URI da
+/// reação na origem e a data de criação nela. `content` (o
+/// HTML já sanitizado pelo ingestor) e `parent` (o id local
+/// da reação pai) entram só quando presentes.
+fn reaction_object(reaction: &UniversalReaction, target: &str) -> serde_json::Value {
+    let mut object = serde_json::Map::new();
+    object.insert("id".to_string(), serde_json::json!(reaction.id));
+    object.insert(
+        "type".to_string(),
+        serde_json::json!(reaction.reaction_type.as_str()),
+    );
+    object.insert(
+        "protocol".to_string(),
+        serde_json::json!(reaction.protocol.as_str()),
+    );
+    object.insert(
+        "actor".to_string(),
+        serde_json::to_value(&reaction.actor).unwrap_or(serde_json::Value::Null),
+    );
+    object.insert("target".to_string(), serde_json::json!(target));
+    object.insert("url".to_string(), serde_json::json!(reaction.external_id));
+    object.insert(
+        "published".to_string(),
+        serde_json::json!(reaction.created_at),
+    );
+    if let Some(content) = &reaction.content_html {
+        object.insert("content".to_string(), serde_json::json!(content));
+    }
+    if let Some(parent) = &reaction.parent_reaction_id {
+        object.insert("parent".to_string(), serde_json::json!(parent));
+    }
+    serde_json::Value::Object(object)
+}
+
+/// A leitura de reações de uma entrada (`q=reactions`, #105,
+/// SPEC-038): as reações vivas da caixa unificada, na ordem de
+/// conversa dela, com as contagens por tipo da mesma consulta
+/// — lista e contagem nunca divergem porque nascem da mesma
+/// passada. Post excluído ou inexistente é erro nomeado, como
+/// no `q=source`: lista vazia é só de post vivo sem reações.
+fn micropub_reactions(state: &AppState, url: &str) -> Response {
+    let entry = match resolve_post(state, url) {
+        Ok(Resolved::Live(entry)) => entry,
+        Ok(Resolved::Deleted(_)) => {
+            return invalid_request("post excluído não tem reações para ler");
+        }
+        Ok(Resolved::Missing) => return post_not_found(),
+        Err(response) => return response,
+    };
+    let inbox = match unified_inbox(&state.store, &entry.id, InboxFilter::default()) {
+        Ok(inbox) => inbox,
+        Err(_) => {
+            return micropub_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "server_error",
+                "falha ao ler as reações",
+            )
+        }
+    };
+    let reactions: Vec<serde_json::Value> = inbox
+        .reactions
+        .iter()
+        .map(|item| reaction_object(&item.reaction, &entry.canonical_url))
+        .collect();
+    let mut counts = serde_json::Map::new();
+    for (kind, count) in &inbox.counts_by_type {
+        if *count > 0 {
+            counts.insert(kind.as_str().to_string(), serde_json::json!(count));
+        }
+    }
+    counts.insert("total".to_string(), serde_json::json!(inbox.total_live));
+    Json(serde_json::json!({
+        "url": entry.canonical_url,
+        "reactions": reactions,
+        "counts": counts,
+    }))
+    .into_response()
+}
+
 /// GET /micropub: as consultas `q=`. O `q=config` é a
 /// configuração da instância — o `media-endpoint` só é anunciado
 /// quando a instância tem mídia local configurada e perfil de
@@ -1784,7 +1876,8 @@ fn micropub_source_list(state: &AppState, limit: Option<u32>, offset: Option<u32
 /// mentiria para o cliente — a mesma régua que o #40 aplicou
 /// quando ele não existia. O `q=source` (#42) é gestão de post:
 /// além do Bearer válido, exige o escopo `post:write`, como as
-/// ações do POST.
+/// ações do POST. O `q=reactions` (#105) é leitura da caixa:
+/// exige o escopo próprio `reactions:read`.
 pub async fn micropub_query(
     Extension(state): Extension<Arc<AppState>>,
     headers: HeaderMap,
@@ -1795,6 +1888,26 @@ pub async fn micropub_query(
         Err(response) => return response,
     };
     match query.q.as_deref() {
+        Some("reactions") => {
+            // Leitura de reações (#105, SPEC-038): escopo
+            // próprio `reactions:read`, não o `post:write` da
+            // gestão — e `url` obrigatória, porque reação é
+            // sempre de uma entrada.
+            if let Err(response) = require_scope(&info, SCOPE_REACTIONS_READ) {
+                return response;
+            }
+            match query
+                .url
+                .as_deref()
+                .map(str::trim)
+                .filter(|url| !url.is_empty())
+            {
+                Some(url) => micropub_reactions(&state, url),
+                None => {
+                    invalid_request("parâmetro url ausente: a leitura de reações é por entrada")
+                }
+            }
+        }
         Some("source") => {
             if let Err(response) = require_scope(&info, SCOPE_POST_WRITE) {
                 return response;

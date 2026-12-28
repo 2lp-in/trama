@@ -8,6 +8,18 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
 
 ### Adicionado
 
+- Leitura de reações por entrada via API (#105, SPEC-038):
+  `GET /micropub?q=reactions&url=<canônica>` atrás do escopo
+  `reactions:read` — a primeira rota a exigir o escopo que o
+  IndieAuth já anunciava e consentia. Devolve as reações
+  VIVAS da entrada em JSON (tipo, actor com handle/URI, alvo,
+  URI da reação na origem e data), pela mesma caixa unificada
+  que a página canônica e o painel leem, com contagens por
+  tipo explícitas (`counts` + `total`) da mesma consulta.
+  Sem o escopo, `403 insufficient_scope`; sem Bearer válido,
+  `401`; post excluído ou inexistente, `400` nomeado. A
+  bancada de federação não precisa mais raspar o HTML público
+  da página da entrada para contar curtidas e reposts.
 - Bloquear/desbloquear por API Micropub com emissão de `Block`
   (#104, SPEC-037): `POST /micropub` com `action=block` /
   `action=unblock` atrás do escopo novo `moderation:write`
