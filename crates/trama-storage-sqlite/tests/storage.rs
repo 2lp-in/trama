@@ -1106,8 +1106,10 @@ fn migracao_12_libera_copias_de_tombstones_legados() {
         .unwrap();
         conn.execute("DELETE FROM schema_migrations WHERE version >= 12", [])
             .unwrap();
-        // A tabela da migração 14 não existia na versão 11.
+        // As tabelas das migrações 14 e 15 não existiam na versão 11.
         conn.execute("DROP TABLE IF EXISTS ap_following", [])
+            .unwrap();
+        conn.execute("DROP TABLE IF EXISTS ap_remote_posts", [])
             .unwrap();
         conn.pragma_update(None, "user_version", 11).unwrap();
     }
@@ -1165,7 +1167,8 @@ fn migracao_13_libera_o_evento_password_reset() {
             DROP TABLE identity_events;
             ALTER TABLE identity_events_old RENAME TO identity_events;
             DELETE FROM schema_migrations WHERE version >= 13;
-            DROP TABLE IF EXISTS ap_following;",
+            DROP TABLE IF EXISTS ap_following;
+            DROP TABLE IF EXISTS ap_remote_posts;",
         )
         .unwrap();
         conn.pragma_update(None, "user_version", 12).unwrap();
