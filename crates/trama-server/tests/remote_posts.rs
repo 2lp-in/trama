@@ -7,7 +7,7 @@
 //! mesmo molde de `activitypub_inbox.rs`.
 
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use axum::extract::State;
@@ -96,16 +96,18 @@ async fn remote_router() -> (Remote, SocketAddr) {
     let app = Router::new()
         .route(
             "/users/maria",
-            get(|State(remote): State<Remote>, _headers: HeaderMap| async move {
-                (
-                    [(
-                        header::CONTENT_TYPE,
-                        "application/activity+json; charset=utf-8",
-                    )],
-                    Json(remote.actor_doc.clone()),
-                )
-                    .into_response()
-            }),
+            get(
+                |State(remote): State<Remote>, _headers: HeaderMap| async move {
+                    (
+                        [(
+                            header::CONTENT_TYPE,
+                            "application/activity+json; charset=utf-8",
+                        )],
+                        Json(remote.actor_doc.clone()),
+                    )
+                        .into_response()
+                },
+            ),
         )
         .route(
             "/inbox",
@@ -270,7 +272,12 @@ async fn post_activity_signed(our_addr: SocketAddr, activity: &Value) -> (u16, S
     post_raw(our_addr, "/ap/inbox", &headers, &body).await
 }
 
-fn create_avulso(remote_addr: SocketAddr, activity_id: &str, object_id: &str, content: &str) -> Value {
+fn create_avulso(
+    remote_addr: SocketAddr,
+    activity_id: &str,
+    object_id: &str,
+    content: &str,
+) -> Value {
     json!({
         "@context": "https://www.w3.org/ns/activitystreams",
         "id": activity_id,
@@ -304,9 +311,8 @@ fn urlencode(value: &str) -> String {
 /// Resolução pela superfície da operadora: `q=source&url=<ref>`.
 async fn get_source(addr: SocketAddr, token: &str, reference: &str) -> (u16, String) {
     let path = format!("/micropub?q=source&url={}", urlencode(reference));
-    let request = format!(
-        "GET {path} HTTP/1.0\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\r\n"
-    );
+    let request =
+        format!("GET {path} HTTP/1.0\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\r\n");
     let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
     stream.write_all(request.as_bytes()).await.unwrap();
     let mut raw = String::new();

@@ -94,6 +94,27 @@ No molde da casa (storage + inbox assinado com fixture remota):
   replay do mesmo post não duplica; `Delete` remoto tombstona
   e a resolução passa a não encontrar.
 
+## Validação (2026-12-28)
+
+- Suíte completa do workspace verde: **328 testes, 0 falhas**,
+  com 7 testes novos (storage da caixa; inbox assinado: seguido
+  `accepted` chega sanitizado e resolve, não-seguido e `pending`
+  descartam, replay atualiza sem duplicar, `Delete` some com o
+  post, Article com nome resolve com `name`).
+- Mutação restrita ao diff (`cargo mutants --in-diff` direto):
+  22 mutantes — 16 pegos, 5 inviáveis, 1 escapado de início
+  (`delete !` no filtro de nome da resolução), que caiu com o
+  teste do Article com nome; reverificação focada na função:
+  3/3 pegos. Saldo final: **0 escapando, 0 timeouts**.
+- Higiene: `cargo fmt --check` e `clippy --all-targets
+  -D warnings` limpos; `cccp check --strict` com só as 6 falhas
+  pré-existentes conhecidas (GOSPLAN-007/008/009,
+  KOLLONTAI-001/011/018), nenhuma nova.
+- Registro lateral: a primeira baseline da mutação expôs dois
+  testes legados de migração (12/13) que não derrubavam a tabela
+  nova ao montar o estado legado — corrigidos na mesma fatia
+  (a simulação passa a derrubar `ap_remote_posts`).
+
 ## Fora de escopo
 
 - Timeline/lista de posts remotos e tela no painel (ver decisão 4).
