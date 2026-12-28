@@ -8,6 +8,13 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
 
 ### Adicionado
 
+- Escopo `reactions:write` concedível via IndieAuth (#97):
+  o escopo do backfeed (SPEC-032) entrou em
+  `SUPPORTED_SCOPES` — passa a ser anunciado na metadata
+  (`scopes_supported`), marcável no consentimento e carregado
+  pelo token emitido, como o contrato em `docs/dev/backfeed.md`
+  já previa. Antes ele só tinha descrição no consentimento e
+  só era alcançável por token de API emitido pela operadora.
 - `trama-identity password-reset` (#98, SPEC-023): redefine a
   senha da operadora **sem exigir a atual**, lendo a nova de
   `TRAMA_PASSWORD` (mínimo de 12 caracteres) — o caminho de
