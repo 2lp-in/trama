@@ -108,7 +108,7 @@ mod workers;
 pub use admin::AdminState;
 pub use api_auth::{
     authenticate_bearer, authorize_api, bearer_token, require_scope, SCOPE_FOLLOW_WRITE,
-    SCOPE_MEDIA_UPLOAD, SCOPE_POST_WRITE, SCOPE_REACTIONS_READ,
+    SCOPE_MEDIA_UPLOAD, SCOPE_MODERATION_WRITE, SCOPE_POST_WRITE, SCOPE_REACTIONS_READ,
 };
 
 use std::collections::HashMap;
@@ -129,7 +129,8 @@ use trama_adapter_indieweb::{
 use trama_storage_sqlite::SqliteStore;
 
 pub use ap_delivery::{
-    enqueue_accept, enqueue_entry_delivery, process_ap_due, profile_of as ap_profile_of, ApOutcome,
+    enqueue_accept, enqueue_activity, enqueue_entry_delivery, process_ap_due,
+    profile_of as ap_profile_of, ApOutcome,
 };
 pub use fetch::{DnsResolver, FetchError, FetchResponse, GuardedFetcher, SystemResolver};
 pub use trama_reactions::{

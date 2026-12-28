@@ -176,6 +176,54 @@ pub fn undo_follow_activity(profile: &ApProfile, remote_actor_uri: &str) -> Valu
     })
 }
 
+/// Id determinístico do `Block` nosso para um actor alvo:
+/// derivado da URI dele, então bloquear de novo é a mesma
+/// atividade — o espelho do id do `Follow` da SPEC-035.
+fn block_id(profile: &ApProfile, remote_actor_uri: &str) -> String {
+    let digest = Sha256::digest(remote_actor_uri.as_bytes());
+    let short: String = digest
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("{}/ap/blocks/{short}", profile.base())
+}
+
+/// Atividade `Block` de saída (ticket #104, SPEC-037): nós
+/// bloqueamos o actor alvo. Forma mínima que o Fediverso espera —
+/// `actor` somos nós, `object` é a URI do actor bloqueado.
+pub fn block_activity(profile: &ApProfile, remote_actor_uri: &str) -> Value {
+    json!({
+        "@context": context(),
+        "id": block_id(profile, remote_actor_uri),
+        "type": "Block",
+        "actor": profile.actor_uri(),
+        "object": remote_actor_uri,
+    })
+}
+
+/// `Undo` do nosso `Block` (desbloquear, SPEC-037): o objeto é o
+/// Block determinístico embutido inteiro, como no `Undo(Follow)` —
+/// quem recebe não precisa adivinhar qual Block acabou. O id leva
+/// o marcador `block-` para nunca colidir com o `Undo(Follow)` do
+/// mesmo alvo (o digest é o mesmo, derivado da URI).
+pub fn undo_block_activity(profile: &ApProfile, remote_actor_uri: &str) -> Value {
+    let block = block_activity(profile, remote_actor_uri);
+    let digest = Sha256::digest(remote_actor_uri.as_bytes());
+    let short: String = digest
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    json!({
+        "@context": context(),
+        "id": format!("{}/ap/undos/block-{short}", profile.base()),
+        "type": "Undo",
+        "actor": profile.actor_uri(),
+        "object": block,
+    })
+}
+
 /// O `href` do link `rel="self"` ActivityPub de uma resposta WebFinger.
 pub fn webfinger_self_href(document: &Value) -> Option<String> {
     let links = document.get("links")?.as_array()?;
@@ -309,6 +357,45 @@ mod tests {
         // Determinístico: mesmo Follow, mesmo Accept.
         assert_eq!(accept, accept_activity(&profile, &follow).unwrap());
         assert!(accept_activity(&profile, &json!({"type": "Follow"})).is_none());
+    }
+
+    #[test]
+    fn block_tem_id_deterministico_por_alvo() {
+        let profile = ApProfile {
+            base_url: "https://lumen.pink".to_string(),
+            ..Default::default()
+        };
+        let alvo = "https://mastodon.exemplo/users/maria";
+        let block = block_activity(&profile, alvo);
+        assert_eq!(block["type"], "Block");
+        assert_eq!(block["actor"], "https://lumen.pink/ap/actor");
+        assert_eq!(block["object"], alvo);
+        assert!(block["id"]
+            .as_str()
+            .unwrap()
+            .starts_with("https://lumen.pink/ap/blocks/"));
+        // Determinístico: mesmo alvo, mesmo Block; alvo outro, id outro.
+        assert_eq!(block, block_activity(&profile, alvo));
+        assert_ne!(
+            block["id"],
+            block_activity(&profile, "https://mastodon.exemplo/users/eva")["id"]
+        );
+    }
+
+    #[test]
+    fn undo_do_block_embute_o_block_e_nao_colide_com_o_undo_do_follow() {
+        let profile = ApProfile {
+            base_url: "https://lumen.pink".to_string(),
+            ..Default::default()
+        };
+        let alvo = "https://mastodon.exemplo/users/maria";
+        let undo = undo_block_activity(&profile, alvo);
+        assert_eq!(undo["type"], "Undo");
+        assert_eq!(undo["actor"], "https://lumen.pink/ap/actor");
+        assert_eq!(undo["object"], block_activity(&profile, alvo));
+        assert_eq!(undo, undo_block_activity(&profile, alvo));
+        // Mesmo digest de alvo: os dois Undos nunca colidem.
+        assert_ne!(undo["id"], undo_follow_activity(&profile, alvo)["id"]);
     }
 
     #[test]

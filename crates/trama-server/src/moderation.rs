@@ -14,11 +14,13 @@ use axum::extract::{Extension, Form};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use serde::Deserialize;
-use trama_adapter_activitypub::{accept_activity, reject_activity};
+use trama_adapter_activitypub::{
+    accept_activity, block_activity, reject_activity, undo_block_activity,
+};
 use trama_storage_sqlite::ApFollower;
 
 use crate::admin::{check_csrf, csrf_input, esc, nav, page, require_auth, AdminState};
-use crate::{ap_profile_of, enqueue_accept, AppState};
+use crate::{ap_profile_of, enqueue_accept, enqueue_activity, AppState};
 
 fn now() -> String {
     trama_storage_sqlite::now_rfc3339()
@@ -234,31 +236,64 @@ pub struct TargetForm {
     reason: String,
 }
 
-/// Bloquear ator ou domínio, com os efeitos retroativos da SPEC-011:
-/// ator — tombstoneia as reações vivas dele e encerra a seguidora;
-/// domínio — tombstoneia as reações do domínio e cancela as entregas
-/// pendentes para ele. O diário registra o tamanho do efeito no
-/// motivo? Não: motivo é o dela; o efeito é consequência, não motivo.
-pub async fn block_submit(
-    Extension(state): Extension<Arc<AppState>>,
-    headers: HeaderMap,
-    Form(form): Form<BlockForm>,
-) -> Response {
-    if let Err(response) = auth(&state, &headers, &form.csrf) {
-        return response;
+/// A inbox pessoal de um actor **conhecido**: seguidora (qualquer
+/// estado), seguido ou actor remoto cacheado — a primeira fonte
+/// que responder. É o gatilho da emissão do `Block` (SPEC-037):
+/// actor sem relação conhecida não tem inbox para onde mandar, e
+/// bloquear não vira fetch para descobrir uma.
+fn known_actor_inbox(state: &AppState, actor_uri: &str) -> Option<String> {
+    if let Ok(followers) = state.store.followers(None) {
+        if let Some(follower) = followers.iter().find(|f| f.actor_uri == actor_uri) {
+            return Some(follower.inbox_url.clone());
+        }
     }
-    let kind = form.kind.as_str();
+    if let Ok(Some(following)) = state.store.following_one(actor_uri) {
+        return Some(following.inbox_url);
+    }
+    if let Ok(Some(remote)) = state.store.remote_actor(actor_uri) {
+        return Some(remote.inbox_url);
+    }
+    None
+}
+
+/// Dispara a entrega AP em background quando a instância roda com
+/// worker — o mesmo gesto do aprovar/rejeitar seguidora.
+fn spawn_delivery(state: &AppState) {
+    if state.spawn_worker {
+        if let Some(signer) = &state.signer {
+            crate::spawn_ap_delivery(state.store.clone(), state.fetcher.clone(), signer.clone());
+        }
+    }
+}
+
+/// O miolo único do bloquear (SPEC-037): painel e API chamam isto —
+/// blocklist, efeitos retroativos da SPEC-011, diário e, para actor
+/// conhecido, o `Block` enfileirado para a inbox dele. A inbox é
+/// capturada ANTES dos efeitos: bloquear encerra a seguidora, e é
+/// a relação que está sendo encerrada que diz para onde o `Block`
+/// vai. O diário registra o tamanho do efeito no motivo? Não:
+/// motivo é o dela; o efeito é consequência, não motivo.
+pub(crate) fn apply_block(
+    state: &AppState,
+    kind: &str,
+    value: &str,
+    reason: Option<&str>,
+) -> Result<(), String> {
     if kind != "actor" && kind != "domain" {
-        return bad_request("Tipo de alvo precisa ser ator ou domínio.");
+        return Err("Tipo de alvo precisa ser ator ou domínio.".to_string());
     }
-    let value = form.value.trim();
+    let value = value.trim();
     if value.is_empty() {
-        return bad_request("Alvo vazio não bloqueia ninguém.");
+        return Err("Alvo vazio não bloqueia ninguém.".to_string());
     }
+    let inbox = if kind == "actor" {
+        known_actor_inbox(state, value)
+    } else {
+        None
+    };
     let now = now();
-    let reason = reason_of(&form.reason);
     if state.store.block(kind, value, reason, &now).is_err() {
-        return bad_request("Não consegui gravar o bloqueio.");
+        return Err("Não consegui gravar o bloqueio.".to_string());
     }
     if kind == "actor" {
         let _ = state.store.tombstone_reactions_by_actor(value, &now);
@@ -283,6 +318,73 @@ pub async fn block_submit(
         reason,
         &now,
     );
+    if let (Some(profile), Some(inbox)) = (ap_profile_of(&state.store), inbox) {
+        let block = block_activity(&profile, value);
+        let _ = enqueue_activity(&state.store, &inbox, &block, &now);
+    }
+    Ok(())
+}
+
+/// O miolo único do desbloquear (SPEC-037): só com bloqueio
+/// existente — remove da blocklist, registra no diário e, para
+/// actor conhecido, enfileira o `Undo(Block)`. Desbloquear não
+/// ressuscita tombstone (SPEC-011): só a regra de ingestão futura
+/// sai. Sem bloqueio existente, nada a registrar nem a emitir:
+/// devolve `false`.
+pub(crate) fn apply_unblock(state: &AppState, kind: &str, value: &str) -> Result<bool, String> {
+    if kind != "actor" && kind != "domain" {
+        return Err("Tipo de alvo precisa ser ator ou domínio.".to_string());
+    }
+    let value = value.trim();
+    if value.is_empty() {
+        return Err("Alvo vazio não desbloqueia ninguém.".to_string());
+    }
+    let inbox = if kind == "actor" {
+        known_actor_inbox(state, value)
+    } else {
+        None
+    };
+    if !state.store.unblock(kind, value).unwrap_or(false) {
+        return Ok(false);
+    }
+    let now = now();
+    let _ = state.store.record_moderation_action(
+        if kind == "actor" {
+            "unblock_actor"
+        } else {
+            "unblock_domain"
+        },
+        kind,
+        value,
+        None,
+        &now,
+    );
+    if let (Some(profile), Some(inbox)) = (ap_profile_of(&state.store), inbox) {
+        let undo = undo_block_activity(&profile, value);
+        let _ = enqueue_activity(&state.store, &inbox, &undo, &now);
+    }
+    Ok(true)
+}
+
+/// Bloquear ator ou domínio pelo painel: tradução do formulário
+/// para o miolo (`apply_block`) e de volta para o redirect.
+pub async fn block_submit(
+    Extension(state): Extension<Arc<AppState>>,
+    headers: HeaderMap,
+    Form(form): Form<BlockForm>,
+) -> Response {
+    if let Err(response) = auth(&state, &headers, &form.csrf) {
+        return response;
+    }
+    if let Err(message) = apply_block(
+        &state,
+        form.kind.as_str(),
+        &form.value,
+        reason_of(&form.reason),
+    ) {
+        return bad_request(&message);
+    }
+    spawn_delivery(&state);
     Redirect::to("/admin/moderation").into_response()
 }
 
@@ -299,22 +401,10 @@ pub async fn unblock_submit(
     } else {
         "actor"
     };
-    let value = form.value.trim();
-    // Desbloquear não ressuscita tombstone (SPEC-011): só a regra de
-    // ingestão futura sai. Sem bloqueio existente, nada a registrar.
-    if state.store.unblock(kind, value).unwrap_or(false) {
-        let _ = state.store.record_moderation_action(
-            if kind == "actor" {
-                "unblock_actor"
-            } else {
-                "unblock_domain"
-            },
-            kind,
-            value,
-            None,
-            &now(),
-        );
+    if let Err(message) = apply_unblock(&state, kind, &form.value) {
+        return bad_request(&message);
     }
+    spawn_delivery(&state);
     Redirect::to("/admin/moderation").into_response()
 }
 

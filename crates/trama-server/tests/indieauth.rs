@@ -183,7 +183,8 @@ async fn metadata_rfc8414_coerente_com_o_anunciado() {
             "media:upload",
             "reactions:read",
             "reactions:write",
-            "follow:write"
+            "follow:write",
+            "moderation:write"
         ])
     );
 }

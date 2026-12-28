@@ -39,6 +39,8 @@ pub const SCOPE_REACTIONS_READ: &str = "reactions:read";
 pub const SCOPE_REACTIONS_WRITE: &str = "reactions:write";
 /// Escopo de seguir/desfazer actors remotos (SPEC-035).
 pub const SCOPE_FOLLOW_WRITE: &str = "follow:write";
+/// Escopo de bloquear/desbloquear actors e domínios (SPEC-037).
+pub const SCOPE_MODERATION_WRITE: &str = "moderation:write";
 
 /// Extrai o token de um `Authorization: Bearer <token>`: esquema sem
 /// caixa, token aparado e não vazio. Qualquer outro formato é
