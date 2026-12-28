@@ -1425,24 +1425,21 @@ pub async fn reaction_approve(
 /// retângulo com fundo/texto/link da variante, sem recurso
 /// externo nenhum — é o CSS do tema aplicado num trecho.
 fn theme_swatch(theme: &trama_adapter_indieweb::Theme, dark: bool, label: &str) -> String {
-    let var = |name: &str| theme.variable(dark, name).unwrap_or_default();
     // Na variante escura, cor que o tema não redefine herda a da
     // clara — como na folha, onde o bloco escuro só sobrescreve.
-    let inherited = |name: &str| {
-        let value = var(name);
-        if dark && theme.variable(true, name).is_none() {
-            theme.variable(false, name).unwrap_or_default()
-        } else {
-            value
-        }
+    let var = |name: &str| {
+        theme
+            .variable(dark, name)
+            .or_else(|| theme.variable(false, name))
+            .unwrap_or_default()
     };
     format!(
         "<span style=\"background: {}; color: {}; padding: 0.25rem 0.6rem; \
          border: 1px solid #999; display: inline-block;\">{label} · \
          <span style=\"color: {};\">link</span></span>",
-        esc(inherited("--trama-bg")),
-        esc(inherited("--trama-fg")),
-        esc(inherited("--trama-link")),
+        esc(var("--trama-bg")),
+        esc(var("--trama-fg")),
+        esc(var("--trama-link")),
     )
 }
 
