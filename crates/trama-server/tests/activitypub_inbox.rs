@@ -867,3 +867,173 @@ async fn instancia_em_modo_seguro_recebe_fetch_assinado() {
     assert_eq!(status, 202, "{raw}");
     assert_eq!(store.followers(Some("accepted")).unwrap().len(), 1);
 }
+
+// ---- Accept/Reject de Follow nosso (#101, SPEC-035) ------------------------
+
+async fn get_raw(addr: SocketAddr, path: &str) -> (u16, String) {
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let request = format!(
+        "GET {path} HTTP/1.0\r\nHost: 127.0.0.1\r\nAccept: application/activity+json\r\n\r\n"
+    );
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut raw = String::new();
+    stream.read_to_string(&mut raw).await.unwrap();
+    let status: u16 = raw
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .unwrap_or(0);
+    let body = raw
+        .split_once("\r\n\r\n")
+        .map(|(_, body)| body.to_string())
+        .unwrap_or_default();
+    (status, body)
+}
+
+fn seed_following_pending(store: &SqliteStore, remote_addr: SocketAddr) {
+    store
+        .upsert_following(&trama_storage_sqlite::ApFollowing {
+            actor_uri: actor_id(remote_addr),
+            inbox_url: inbox_url(remote_addr),
+            shared_inbox_url: None,
+            state: "pending".to_string(),
+            followed_at: "2026-12-27T12:00:00Z".to_string(),
+            updated_at: "2026-12-27T12:00:00Z".to_string(),
+        })
+        .unwrap();
+}
+
+fn accept_of_our_follow(remote_addr: SocketAddr, id: &str) -> Value {
+    let profile = trama_adapter_activitypub::ApProfile {
+        handle: "lumen".into(),
+        display_name: None,
+        summary: None,
+        avatar_url: None,
+        header_url: None,
+        base_url: "https://lumen.pink".into(),
+        actor_uri: Some(OUR_ACTOR.into()),
+        public_key_pem: None,
+        key_id: None,
+        rel_me: vec![],
+        also_known_as: vec![],
+        manually_approves_followers: false,
+    };
+    let follow = trama_adapter_activitypub::follow_activity(&profile, &actor_id(remote_addr));
+    json!({
+        "@context": "https://www.w3.org/ns/activitystreams",
+        "id": id,
+        "type": "Accept",
+        "actor": actor_id(remote_addr),
+        "object": follow,
+    })
+}
+
+#[tokio::test]
+async fn accept_de_follow_nosso_marca_accepted_e_colecao_conta() {
+    let (_remote, remote_addr) = remote_router().await;
+    let store = our_store();
+    seed_following_pending(&store, remote_addr);
+    let fetcher = GuardedFetcher::for_tests([remote_addr]);
+    let our_addr = our_server(store.clone(), fetcher, Some(operator_signer())).await;
+
+    // Pendente ainda não conta na coleção.
+    let (status, body) = get_raw(our_addr, "/ap/following").await;
+    assert_eq!(status, 200);
+    let doc: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(doc["totalItems"], 0);
+
+    let accept = accept_of_our_follow(
+        remote_addr,
+        &format!("http://{remote_addr}/activities/accept-1"),
+    );
+    let (status, raw) = post_activity_signed(our_addr, &accept, now_unix()).await;
+    assert_eq!(status, 202, "{raw}");
+    let relacao = store
+        .following_one(&actor_id(remote_addr))
+        .unwrap()
+        .unwrap();
+    assert_eq!(relacao.state, "accepted");
+    assert_eq!(relacao.followed_at, "2026-12-27T12:00:00Z");
+
+    // Replay do mesmo Accept: idempotência, nada muda.
+    let (status, _) = post_activity_signed(our_addr, &accept, now_unix()).await;
+    assert_eq!(status, 202);
+    assert_eq!(
+        store
+            .following_one(&actor_id(remote_addr))
+            .unwrap()
+            .unwrap()
+            .state,
+        "accepted"
+    );
+
+    let (status, body) = get_raw(our_addr, "/ap/following").await;
+    assert_eq!(status, 200);
+    let doc: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(doc["totalItems"], 1);
+    // Só contagem, como nas seguidoras: nenhum item exposto.
+    assert_eq!(doc["orderedItems"].as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn reject_de_follow_nosso_marca_rejected_e_accept_alheio_e_ignorado() {
+    let (_remote, remote_addr) = remote_router().await;
+    let store = our_store();
+    seed_following_pending(&store, remote_addr);
+    let fetcher = GuardedFetcher::for_tests([remote_addr]);
+    let our_addr = our_server(store.clone(), fetcher, Some(operator_signer())).await;
+    let base = format!("http://{remote_addr}");
+
+    // Accept de um Follow que NÃO é nosso (actor é a própria
+    // Maria, não nós): registrado e ignorado, relação segue pending.
+    let alheio = json!({
+        "id": format!("{base}/activities/accept-alheio"),
+        "type": "Accept",
+        "actor": actor_id(remote_addr),
+        "object": {
+            "id": format!("{base}/activities/follow-alheio"),
+            "type": "Follow",
+            "actor": actor_id(remote_addr),
+            "object": OUR_ACTOR
+        }
+    });
+    let (status, _) = post_activity_signed(our_addr, &alheio, now_unix()).await;
+    assert_eq!(status, 202);
+    assert_eq!(
+        store
+            .following_one(&actor_id(remote_addr))
+            .unwrap()
+            .unwrap()
+            .state,
+        "pending"
+    );
+
+    // Reject do nosso Follow, referenciado só pelo id
+    // determinístico dele: marca rejected.
+    let profile = trama_adapter_activitypub::ApProfile {
+        base_url: "https://lumen.pink".into(),
+        actor_uri: Some(OUR_ACTOR.into()),
+        ..Default::default()
+    };
+    let follow = trama_adapter_activitypub::follow_activity(&profile, &actor_id(remote_addr));
+    let reject = json!({
+        "id": format!("{base}/activities/reject-1"),
+        "type": "Reject",
+        "actor": actor_id(remote_addr),
+        "object": follow["id"],
+    });
+    let (status, _) = post_activity_signed(our_addr, &reject, now_unix()).await;
+    assert_eq!(status, 202);
+    assert_eq!(
+        store
+            .following_one(&actor_id(remote_addr))
+            .unwrap()
+            .unwrap()
+            .state,
+        "rejected"
+    );
+    let (status, body) = get_raw(our_addr, "/ap/following").await;
+    assert_eq!(status, 200);
+    let doc: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(doc["totalItems"], 0);
+}

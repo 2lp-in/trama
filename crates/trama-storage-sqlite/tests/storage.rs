@@ -5,7 +5,7 @@ use trama_core::{
     SyndicationRecord, SyndicationStatus, UniversalEntry, UniversalReaction, Visibility,
 };
 use trama_storage_sqlite::{
-    ActorProfile, ApFollower, ApiToken, QueueItem, QueueStatus, SqliteStore,
+    ActorProfile, ApFollower, ApFollowing, ApiToken, QueueItem, QueueStatus, SqliteStore,
 };
 
 fn entrada(id: &str, slug: &str) -> UniversalEntry {
@@ -405,6 +405,57 @@ fn seguidoras_e_perfil() {
     };
     store.save_actor_profile(&perfil).unwrap();
     assert_eq!(store.actor_profile().unwrap().unwrap(), perfil);
+}
+
+#[test]
+fn seguindo_registra_estados_e_remove() {
+    // #101 (SPEC-035): a tabela de following, análoga à de
+    // seguidoras na direção contrária — nasce pending, o estado
+    // anda por upsert preservando a data do pedido, a listagem
+    // filtra por estado e a remoção apaga.
+    let store = SqliteStore::open_in_memory().unwrap();
+    assert_eq!(store.schema_version().unwrap(), 14);
+    let mut relacao = ApFollowing {
+        actor_uri: "https://mastodon.exemplo/users/maria".to_string(),
+        inbox_url: "https://mastodon.exemplo/users/maria/inbox".to_string(),
+        shared_inbox_url: Some("https://mastodon.exemplo/inbox".to_string()),
+        state: "pending".to_string(),
+        followed_at: "2026-12-27T12:00:00Z".to_string(),
+        updated_at: "2026-12-27T12:00:00Z".to_string(),
+    };
+    store.upsert_following(&relacao).unwrap();
+    assert_eq!(store.following(Some("pending")).unwrap().len(), 1);
+    assert!(store.following(Some("accepted")).unwrap().is_empty());
+    assert_eq!(
+        store
+            .following_one("https://mastodon.exemplo/users/maria")
+            .unwrap(),
+        Some(relacao.clone())
+    );
+
+    // O Accept chega: o estado anda, a data do pedido fica.
+    relacao.state = "accepted".to_string();
+    relacao.updated_at = "2026-12-27T12:05:00Z".to_string();
+    store.upsert_following(&relacao).unwrap();
+    let aceita = store
+        .following_one("https://mastodon.exemplo/users/maria")
+        .unwrap()
+        .unwrap();
+    assert_eq!(aceita.state, "accepted");
+    assert_eq!(aceita.followed_at, "2026-12-27T12:00:00Z");
+    assert_eq!(store.following(Some("accepted")).unwrap().len(), 1);
+
+    assert!(store
+        .remove_following("https://mastodon.exemplo/users/maria")
+        .unwrap());
+    assert!(!store
+        .remove_following("https://mastodon.exemplo/users/maria")
+        .unwrap());
+    assert!(store.following(None).unwrap().is_empty());
+    assert!(store
+        .following_one("https://mastodon.exemplo/users/maria")
+        .unwrap()
+        .is_none());
 }
 
 #[test]
