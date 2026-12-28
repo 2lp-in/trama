@@ -46,6 +46,14 @@
 //! e o `q=config` anuncia o `media-endpoint` quando a instância
 //! tem mídia configurada; `photo` na criação faz a entrada `photo`,
 //! com o alt que o validador do core exige.
+//! Leitura de reações por entrada (ticket #105, SPEC-038):
+//! `GET /micropub?q=reactions&url=<canônica>` devolve as
+//! reações vivas da entrada em JSON atrás da régua com o
+//! escopo `reactions:read` — a primeira rota a exigir o
+//! escopo que o IndieAuth já anunciava e consentia. A leitura
+//! é a caixa unificada das reações (a mesma da página
+//! canônica e do painel), com contagens por tipo explícitas.
+//!
 //! Update, delete/undelete e `q=source` (ticket #42, SPEC-018):
 //! o `POST /micropub` despacha por `action` para a gestão do post
 //! — editar pelo mesmo `apply_draft` do painel, excluir pelo
