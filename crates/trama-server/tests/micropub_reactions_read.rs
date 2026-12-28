@@ -284,6 +284,13 @@ async fn com_escopo_le_reacoes_vivas_com_tipo_actor_alvo_data_e_contagens() {
     assert_eq!(body["counts"]["reply"], 1);
     assert_eq!(body["counts"]["repost"], 1);
     assert_eq!(body["counts"]["total"], 3);
+    // Tipo sem reação viva NÃO entra nas contagens: o objeto tem
+    // exatamente os tipos presentes mais o total (é o que mata o
+    // mutante `> 0` → `>= 0` do filtro de contagens).
+    let counts = body["counts"].as_object().unwrap();
+    let mut keys: Vec<&str> = counts.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["like", "reply", "repost", "total"]);
 }
 
 #[tokio::test]
