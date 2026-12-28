@@ -178,7 +178,7 @@ async fn metadata_rfc8414_coerente_com_o_anunciado() {
     // Vocabulário de escopos dos tokens do Trama (ADR-005).
     assert_eq!(
         metadata["scopes_supported"],
-        serde_json::json!(["post:write", "media:upload", "reactions:read"])
+        serde_json::json!(["post:write", "media:upload", "reactions:read", "reactions:write"])
     );
 }
 
