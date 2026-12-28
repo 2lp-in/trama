@@ -61,8 +61,10 @@ Módulo novo do servidor, três funções e uma composição:
 Os escopos são os canônicos do ADR-005, os mesmos da metadata e
 do consentimento: `post:write` (criar/editar post),
 `media:upload` (enviar mídia), `reactions:read` (ler as reações
-recebidas). As constantes vivem no módulo (`SCOPE_POST_WRITE`,
-`SCOPE_MEDIA_UPLOAD`, `SCOPE_REACTIONS_READ`).
+recebidas) e — desde o #97 — `reactions:write` (enviar reações de
+silos pelo backfeed, SPEC-032). As constantes vivem no módulo
+(`SCOPE_POST_WRITE`, `SCOPE_MEDIA_UPLOAD`, `SCOPE_REACTIONS_READ`,
+`SCOPE_REACTIONS_WRITE`).
 
 O `GET /auth/token` é refeito sobre `authenticate_bearer`, sem
 mudança de comportamento: verificação continua sem escopo exigido
@@ -81,6 +83,7 @@ a operação:
 | `post:write` | criar/editar post por API (Micropub) | só o compositor do painel |
 | `media:upload` | upload de mídia por API | só o upload do painel |
 | `reactions:read` | leitura das reações por API | só a caixa do painel |
+| `reactions:write` | ingestão de reações de silo (backfeed) | `POST /backfeed` (SPEC-032) |
 
 ## Aceite (o do ticket, na parte de código)
 

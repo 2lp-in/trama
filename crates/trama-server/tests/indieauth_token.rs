@@ -329,6 +329,34 @@ async fn fluxo_completo_codigo_vira_token_e_verificacao_devolve_me_e_escopos() {
 }
 
 #[tokio::test]
+async fn fluxo_com_escopo_reactions_write_emite_token_com_o_escopo() {
+    // #97: reactions:write tinha descrição no consentimento mas não
+    // estava em SUPPORTED_SCOPES — não era concedível via IndieAuth.
+    let client = serve_client().await;
+    let client_id = format!("http://{client}/");
+    let redirect_uri = format!("http://{client}/callback");
+    let (_store, addr) = serve_trama(store_with_password(), client).await;
+
+    let code = consent_code(addr, &client_id, &redirect_uri, &["reactions:write"]).await;
+    let result = exchange(
+        addr,
+        &exchange_fields(&code, &client_id, &redirect_uri, VERIFIER),
+    )
+    .await;
+    assert_eq!(result.status, 200, "{}", result.body);
+    let body = result.json();
+    assert_eq!(body["me"], ME);
+    assert_eq!(body["scope"], "reactions:write");
+    let access_token = body["access_token"].as_str().expect("access_token");
+
+    let check = verify(addr, Some(&format!("Bearer {access_token}"))).await;
+    assert_eq!(check.status, 200, "{}", check.body);
+    let body = check.json();
+    assert_eq!(body["client_id"], client_id);
+    assert_eq!(body["scope"], "reactions:write");
+}
+
+#[tokio::test]
 async fn pkce_errado_queima_o_codigo_e_reuso_falha() {
     let client = serve_client().await;
     let client_id = format!("http://{client}/");

@@ -97,8 +97,9 @@ HTML server-side no padrão visual do painel (#11), sem JavaScript:
 
 - Quem pede: nome descoberto do cliente (quando há) e o `client_id`
   como link; para onde volta: o `redirect_uri` validado.
-- Escopos pedidos que a instância suporta (vocabulário do #28:
-  `post:write`, `media:upload`, `reactions:read`) viram checkboxes
+- Escopos pedidos que a instância suporta (vocabulário do #28,
+  ampliado pelo #97: `post:write`, `media:upload`, `reactions:read`,
+  `reactions:write`) viram checkboxes
   marcados; escopo pedido fora do vocabulário é listado como não
   suportado e nunca é concedido. Fluxo de identidade (sem `scope`
   ou `response_type=id`): a tela diz que é só confirmação de
