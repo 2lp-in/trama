@@ -354,6 +354,51 @@ async fn post_avulso_de_seguido_aceito_chega_sanitizado_e_e_observavel() {
 }
 
 #[tokio::test]
+async fn artigo_de_seguido_resolve_com_nome_e_sem_nome_quando_ausente() {
+    let (_remote, remote_addr) = remote_router().await;
+    let store = our_store();
+    seed_following(&store, remote_addr, "accepted");
+    let fetcher = GuardedFetcher::for_tests([remote_addr]);
+    let our_addr = our_server(store.clone(), fetcher).await;
+    let leitura = token(&store, &["post:write"]);
+
+    // Article com `name`: o nome atravessa a caixa e a resolução.
+    let object_id = format!("http://{remote_addr}/articles/artigo-da-maria");
+    let mut activity = create_avulso(
+        remote_addr,
+        &format!("http://{remote_addr}/activities/create-a"),
+        &object_id,
+        "<p>Corpo do artigo</p>",
+    );
+    activity["object"]["type"] = json!("Article");
+    activity["object"]["name"] = json!("Artigo da Maria");
+    let (status, raw) = post_activity_signed(our_addr, &activity).await;
+    assert_eq!(status, 202, "{raw}");
+
+    let (status, body) = get_source(our_addr, &leitura, &object_id).await;
+    assert_eq!(status, 200, "{body}");
+    let objeto: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(objeto["properties"]["name"][0], "Artigo da Maria");
+    let conteudo = objeto["properties"]["content"][0].as_str().unwrap();
+    assert!(conteudo.contains("Corpo do artigo"), "{conteudo}");
+
+    // Note sem `name`: a propriedade não nasce vazia na resolução.
+    let note_id = format!("http://{remote_addr}/notes/nota-sem-nome");
+    let activity = create_avulso(
+        remote_addr,
+        &format!("http://{remote_addr}/activities/create-n"),
+        &note_id,
+        "<p>Nota simples</p>",
+    );
+    let (status, raw) = post_activity_signed(our_addr, &activity).await;
+    assert_eq!(status, 202, "{raw}");
+    let (status, body) = get_source(our_addr, &leitura, &note_id).await;
+    assert_eq!(status, 200, "{body}");
+    let objeto: Value = serde_json::from_str(&body).unwrap();
+    assert!(objeto["properties"].get("name").is_none(), "{body}");
+}
+
+#[tokio::test]
 async fn post_avulso_de_nao_seguido_continua_descartado() {
     let (_remote, remote_addr) = remote_router().await;
     let store = our_store();
