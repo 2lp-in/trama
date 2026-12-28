@@ -36,10 +36,11 @@ use crate::{operator_profile, unavailable, AdminState, AppState};
 /// da `trama-identity`, lista canônica do ADR-005. Os literais moram
 /// nas constantes da régua de API (#31, `api_auth`) — fonte única
 /// para metadata, consentimento, emissão e conferência.
-pub(crate) const SUPPORTED_SCOPES: [&str; 3] = [
+pub(crate) const SUPPORTED_SCOPES: [&str; 4] = [
     crate::api_auth::SCOPE_POST_WRITE,
     crate::api_auth::SCOPE_MEDIA_UPLOAD,
     crate::api_auth::SCOPE_REACTIONS_READ,
+    crate::api_auth::SCOPE_REACTIONS_WRITE,
 ];
 
 fn base(profile: &OperatorProfile) -> &str {
