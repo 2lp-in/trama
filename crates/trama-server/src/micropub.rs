@@ -49,7 +49,7 @@ use trama_media::MediaError;
 
 use crate::api_auth::{
     authenticate_bearer, authorize_api, require_scope, SCOPE_FOLLOW_WRITE, SCOPE_MEDIA_UPLOAD,
-    SCOPE_POST_WRITE,
+    SCOPE_MODERATION_WRITE, SCOPE_POST_WRITE,
 };
 use crate::compose::{
     apply_draft, create_entry, enrich_local_media, is_draft, is_live, mime_guess, now,
@@ -1328,6 +1328,80 @@ async fn micropub_follow_action(
     response
 }
 
+/// `action=block`/`action=unblock` (#104, SPEC-037): bloquear e
+/// desbloquear actor ou domínio, atrás do escopo próprio
+/// `moderation:write`. Os campos são `target` (o alvo), `kind`
+/// (`actor` ou `domain`; ausente é `actor`) e `reason` opcional —
+/// e quem opera é o MESMO miolo do painel
+/// (`moderation::apply_block`/`apply_unblock`: blocklist, efeitos
+/// retroativos, diário e o `Block`/`Undo(Block)` enfileirado para
+/// o actor conhecido). Sucesso do block é `200` com o alvo; do
+/// unblock, `204`, como o unfollow.
+fn micropub_block_action(
+    state: &AppState,
+    action: &str,
+    kind: Option<String>,
+    target: Option<String>,
+    reason: Option<String>,
+) -> Response {
+    let kind = kind
+        .map(|kind| kind.trim().to_string())
+        .filter(|kind| !kind.is_empty())
+        .unwrap_or_else(|| "actor".to_string());
+    let Some(target) = target
+        .map(|target| target.trim().to_string())
+        .filter(|target| !target.is_empty())
+    else {
+        return invalid_request("campo target ausente");
+    };
+    let reason = reason
+        .map(|reason| reason.trim().to_string())
+        .filter(|reason| !reason.is_empty());
+    let response = match action {
+        "block" => match crate::moderation::apply_block(state, &kind, &target, reason.as_deref()) {
+            Ok(()) => (
+                StatusCode::OK,
+                Json(serde_json::json!({
+                    "status": "blocked",
+                    "kind": kind,
+                    "target": target,
+                })),
+            )
+                .into_response(),
+            Err(message) => return invalid_request(&message),
+        },
+        _ => match crate::moderation::apply_unblock(state, &kind, &target) {
+            Ok(_) => StatusCode::NO_CONTENT.into_response(),
+            Err(message) => return invalid_request(&message),
+        },
+    };
+    if state.spawn_worker {
+        if let Some(signer) = &state.signer {
+            crate::spawn_ap_delivery(state.store.clone(), state.fetcher.clone(), signer.clone());
+        }
+    }
+    response
+}
+
+/// Um campo de texto do corpo JSON de uma ação, quando texto.
+fn json_text_field(
+    object: &serde_json::Map<String, serde_json::Value>,
+    name: &str,
+) -> Option<String> {
+    object
+        .get(name)
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+}
+
+/// Um campo de texto dos pares form-encoded de uma ação.
+fn form_text_field(pairs: &[(String, String)], name: &str) -> Option<String> {
+    pairs
+        .iter()
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.clone())
+}
+
 /// POST /micropub: sem `action`, cria note/article/photo (#40,
 /// #41); com `action`, despacha a gestão do post (#42) ou o
 /// seguir remoto (#101). A régua roda antes de qualquer operação:
@@ -1370,6 +1444,18 @@ pub async fn micropub_post(
                     .map(str::to_string);
                 return micropub_follow_action(&state, &action, target).await;
             }
+            if matches!(action.as_str(), "block" | "unblock") {
+                if let Err(response) = require_scope(&info, SCOPE_MODERATION_WRITE) {
+                    return response;
+                }
+                return micropub_block_action(
+                    &state,
+                    &action,
+                    json_text_field(object, "kind"),
+                    json_text_field(object, "target"),
+                    json_text_field(object, "reason"),
+                );
+            }
             if let Err(response) = require_scope(&info, SCOPE_POST_WRITE) {
                 return response;
             }
@@ -1396,6 +1482,18 @@ pub async fn micropub_post(
                 .find(|(key, _)| key == "target")
                 .map(|(_, value)| value.clone());
             return micropub_follow_action(&state, &action, target).await;
+        }
+        if matches!(action.as_str(), "block" | "unblock") {
+            if let Err(response) = require_scope(&info, SCOPE_MODERATION_WRITE) {
+                return response;
+            }
+            return micropub_block_action(
+                &state,
+                &action,
+                form_text_field(&pairs, "kind"),
+                form_text_field(&pairs, "target"),
+                form_text_field(&pairs, "reason"),
+            );
         }
         if let Err(response) = require_scope(&info, SCOPE_POST_WRITE) {
             return response;

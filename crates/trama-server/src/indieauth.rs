@@ -36,12 +36,13 @@ use crate::{operator_profile, unavailable, AdminState, AppState};
 /// da `trama-identity`, lista canônica do ADR-005. Os literais moram
 /// nas constantes da régua de API (#31, `api_auth`) — fonte única
 /// para metadata, consentimento, emissão e conferência.
-pub(crate) const SUPPORTED_SCOPES: [&str; 5] = [
+pub(crate) const SUPPORTED_SCOPES: [&str; 6] = [
     crate::api_auth::SCOPE_POST_WRITE,
     crate::api_auth::SCOPE_MEDIA_UPLOAD,
     crate::api_auth::SCOPE_REACTIONS_READ,
     crate::api_auth::SCOPE_REACTIONS_WRITE,
     crate::api_auth::SCOPE_FOLLOW_WRITE,
+    crate::api_auth::SCOPE_MODERATION_WRITE,
 ];
 
 fn base(profile: &OperatorProfile) -> &str {
@@ -338,6 +339,7 @@ fn scope_description(scope: &str) -> &'static str {
         "reactions:read" => "ler as reações recebidas",
         "reactions:write" => "enviar reações de silos (backfeed)",
         "follow:write" => "seguir contas remotas no Fediverso",
+        "moderation:write" => "bloquear e desbloquear contas e domínios",
         _ => "",
     }
 }
@@ -860,6 +862,10 @@ mod tests {
         assert_eq!(
             scope_description("follow:write"),
             "seguir contas remotas no Fediverso"
+        );
+        assert_eq!(
+            scope_description("moderation:write"),
+            "bloquear e desbloquear contas e domínios"
         );
         assert_eq!(scope_description("create"), "");
     }

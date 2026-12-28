@@ -51,8 +51,8 @@ pub use discovery::{
     outbox_page_document, webfinger_document,
 };
 pub use inbound::{
-    accept_activity, follow_activity, parse_actor_document, reject_activity, undo_follow_activity,
-    value_id, webfinger_self_href, RemoteActorDoc,
+    accept_activity, block_activity, follow_activity, parse_actor_document, reject_activity,
+    undo_block_activity, undo_follow_activity, value_id, webfinger_self_href, RemoteActorDoc,
 };
 pub use object::{
     delete_activity, entry_activity, entry_object, is_federatable, is_publicly_fetchable,
