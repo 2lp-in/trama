@@ -145,6 +145,29 @@ duas instâncias reais):
   novo de B é então entregue a A pelo caminho de seguidoras
   existente (B entrega para a inbox da A, que o processa).
 
+## Validação (2026-12-28)
+
+- Suíte completa do workspace verde, 0 falhas, com 13 testes
+  novos: storage da relação, forma do Follow/Undo no adapter,
+  superfície Micropub (401/403/pending/entrega/bloqueado/
+  unfollow), inbox (Accept/Reject/meio-caminho/replay/coleção)
+  e a ponta a ponta de duas instâncias.
+- Mutação restrita ao diff (`cargo mutants --in-diff`, em
+  lotes por arquivo): 65 mutantes — saldo final **0 escapando,
+  0 timeouts pendentes** (os escapados e os timeouts das
+  primeiras rodadas caíram com os testes de meio-caminho do
+  `follow_response`, da descrição de escopo do consentimento,
+  do `now_unix` e do `parse_target`; re-verificação dos lotes
+  corrigidos: 16/16 pegos).
+- Higiene: `cargo fmt --check` e `clippy --all-targets
+  -D warnings` limpos; `cccp check --strict` com só as 6
+  falhas pré-existentes conhecidas (GOSPLAN-007/008/009,
+  KOLLONTAI-001/011/018), nenhuma nova.
+- Registro lateral: a prova de vermelho da ph4 capturou o nome
+  de uma função ajudante como se fosse teste e a guarda da ph5
+  travou no nome; defeito ticketado em lumen/cccp#254, ciclo
+  destravado sem `--force` com um teste real do ajudante.
+
 ## Fora de escopo
 
 - Tela/painel de seguir (o cliente é fatia própria; a porta de
