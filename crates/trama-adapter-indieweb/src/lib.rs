@@ -27,6 +27,7 @@ mod indieauth;
 mod markdown;
 mod micropub;
 mod render;
+pub mod themes;
 mod webmention;
 
 pub use feeds::{atom_feed, json_feed};
@@ -41,8 +42,10 @@ pub use micropub::{
 };
 pub use render::{
     entry_collection, entry_path, is_listable, is_publicly_renderable, render_entry_fragment,
-    render_entry_page, render_home, render_reactions, OperatorProfile,
+    render_entry_page, render_entry_page_with_theme, render_home, render_home_with_theme,
+    render_reactions, OperatorProfile,
 };
+pub use themes::{default_theme, gallery, resolve_theme, theme_by_id, Theme};
 
 pub use webmention::{
     authority_of, discover_endpoint, is_public_ip, outbound_targets, parse_mention,

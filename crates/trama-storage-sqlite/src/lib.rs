@@ -2455,6 +2455,31 @@ impl SqliteStore {
         Ok(changed > 0)
     }
 
+    /// Uma configuração do tenant pelo nome (SPEC-039): `None`
+    /// quando a chave nunca foi gravada neste banco.
+    pub fn tenant_setting(&self, key: &str) -> Result<Option<String>> {
+        let conn = self.lock()?;
+        conn.query_row(
+            "SELECT value FROM tenant_settings WHERE key = ?1",
+            params![key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(map_err)
+    }
+
+    /// Grava (ou sobrescreve) uma configuração do tenant.
+    pub fn set_tenant_setting(&self, key: &str, value: &str) -> Result<()> {
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO tenant_settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )
+        .map_err(map_err)?;
+        Ok(())
+    }
+
     pub fn actor_profile(&self) -> Result<Option<ActorProfile>> {
         let conn = self.lock()?;
         let profile = conn

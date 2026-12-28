@@ -9,7 +9,9 @@ use std::path::PathBuf;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use trama_identity::SessionSigner;
 use trama_server::tenant::discover_tenants;
-use trama_server::{router_with_admin, router_with_tenants, AdminState, GuardedFetcher, TenantRuntime};
+use trama_server::{
+    router_with_admin, router_with_tenants, AdminState, GuardedFetcher, TenantRuntime,
+};
 use trama_storage_sqlite::{ActorProfile, SqliteStore};
 
 const NOW: &str = "2026-12-28T12:00:00Z";
@@ -321,7 +323,11 @@ async fn escolha_de_um_tenant_nao_vaza_pro_outro() {
     // O painel da beta segue no padrão, sem marca de escolha.
     let cookie_beta = login(addr, BETA).await;
     let (page_beta, _) = theme_page(addr, BETA, &cookie_beta).await;
-    assert!(page_beta.body.contains("padrão do Trama"), "{}", page_beta.body);
+    assert!(
+        page_beta.body.contains("padrão do Trama"),
+        "{}",
+        page_beta.body
+    );
     assert!(
         !page_beta.body.contains("escolha gravada no painel"),
         "{}",
@@ -384,12 +390,8 @@ async fn valor_inicial_do_tenant_toml_vale_sem_escolha_e_perde_pra_escolha() {
 fn temp_root(name: &str) -> PathBuf {
     static CONTADOR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = CONTADOR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "trama-temas-{}-{}-{}",
-        name,
-        std::process::id(),
-        n
-    ));
+    let dir =
+        std::env::temp_dir().join(format!("trama-temas-{}-{}-{}", name, std::process::id(), n));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
