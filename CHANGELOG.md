@@ -319,6 +319,13 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
 
 ### Alterado
 
+- Assinatura do README alinhada à forma canônica (#107, LILYA-002):
+  sai a linha de versão `Trama v0.1.0 • [GPL-3.0](LICENSE)` e entra,
+  como fecho do arquivo, o bloco canônico de duas linhas registrado
+  na correção de régua do comentário #24972 do ticket (a linha
+  `Feito com amor travesti por [Lumen Pink](https://lumen.pink).`
+  citada no corpo do ticket era o desvio majoritário, não a forma
+  canônica). Sem versão no bloco, conforme a régua corrigida.
 - A esteira de CI migra da Gambi pro GitHub Actions (#81, molde
   mocambo#99): `.github/workflows/ci.yml` é o único workflow (checks
   como portão de merge; publish da imagem pro GHCR condicionado à
