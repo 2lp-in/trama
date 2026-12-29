@@ -162,17 +162,11 @@ pub fn render_home(
     entries: &[(UniversalEntry, Vec<SyndicationRecord>)],
     renderer: &dyn MarkdownRenderer,
 ) -> String {
-    let with_reactions: Vec<(UniversalEntry, Vec<SyndicationRecord>, Vec<UniversalReaction>)> =
-        entries
-            .iter()
-            .map(|(entry, syndications)| (entry.clone(), syndications.clone(), Vec::new()))
-            .collect();
-    render_home_with_theme_and_reactions(
-        profile,
-        &with_reactions,
-        renderer,
-        crate::themes::default_theme(),
-    )
+    let items: Vec<(&UniversalEntry, &[SyndicationRecord], &[UniversalReaction])> = entries
+        .iter()
+        .map(|(entry, syndications)| (entry, syndications.as_slice(), &[][..]))
+        .collect();
+    render_home_impl(profile, &items, renderer, crate::themes::default_theme())
 }
 
 /// Página raiz com o tema escolhido do tenant (SPEC-039): a
@@ -184,12 +178,11 @@ pub fn render_home_with_theme(
     renderer: &dyn MarkdownRenderer,
     theme: &crate::themes::Theme,
 ) -> String {
-    let with_reactions: Vec<(UniversalEntry, Vec<SyndicationRecord>, Vec<UniversalReaction>)> =
-        entries
-            .iter()
-            .map(|(entry, syndications)| (entry.clone(), syndications.clone(), Vec::new()))
-            .collect();
-    render_home_with_theme_and_reactions(profile, &with_reactions, renderer, theme)
+    let items: Vec<(&UniversalEntry, &[SyndicationRecord], &[UniversalReaction])> = entries
+        .iter()
+        .map(|(entry, syndications)| (entry, syndications.as_slice(), &[][..]))
+        .collect();
+    render_home_impl(profile, &items, renderer, theme)
 }
 
 /// Página raiz com contadores de reações por entrada (#125,
@@ -216,17 +209,29 @@ pub fn render_home_with_theme_and_reactions(
     renderer: &dyn MarkdownRenderer,
     theme: &crate::themes::Theme,
 ) -> String {
+    let items: Vec<(&UniversalEntry, &[SyndicationRecord], &[UniversalReaction])> = entries
+        .iter()
+        .map(|(entry, syndications, reactions)| {
+            (entry, syndications.as_slice(), reactions.as_slice())
+        })
+        .collect();
+    render_home_impl(profile, &items, renderer, theme)
+}
+
+/// Núcleo da home por referências: nenhum chamador clona entrada,
+/// sindicações ou reações só pra montar a lista.
+fn render_home_impl(
+    profile: &OperatorProfile,
+    items: &[(&UniversalEntry, &[SyndicationRecord], &[UniversalReaction])],
+    renderer: &dyn MarkdownRenderer,
+    theme: &crate::themes::Theme,
+) -> String {
     let mut body = String::new();
     body.push_str(&render_h_card(profile));
     body.push_str("<main class=\"h-feed\">\n");
-    for (entry, syndications, reactions) in entries.iter().filter(|(entry, _, _)| is_listable(entry))
-    {
+    for (entry, syndications, reactions) in items.iter().filter(|(entry, _, _)| is_listable(entry)) {
         body.push_str(&render_entry_fragment_with_summary(
-            profile,
-            entry,
-            syndications,
-            reactions,
-            renderer,
+            profile, entry, syndications, reactions, renderer,
         ));
     }
     body.push_str("</main>\n");
