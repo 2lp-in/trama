@@ -41,9 +41,10 @@ pub use micropub::{
     micropub_media_url, micropub_url, MICROPUB_ENDPOINT_PATH, MICROPUB_MEDIA_ENDPOINT_PATH,
 };
 pub use render::{
-    entry_collection, entry_path, is_listable, is_publicly_renderable, render_entry_fragment,
-    render_entry_page, render_entry_page_with_theme, render_home, render_home_with_theme,
-    render_reactions, OperatorProfile,
+    entry_collection, entry_path, is_listable, is_publicly_renderable, reactions_summary_text,
+    render_entry_fragment, render_entry_page, render_entry_page_with_theme, render_home,
+    render_home_with_reactions, render_home_with_theme, render_home_with_theme_and_reactions,
+    render_reactions, render_reactions_summary_link, OperatorProfile,
 };
 pub use themes::{default_theme, gallery, resolve_theme, theme_by_id, Theme};
 

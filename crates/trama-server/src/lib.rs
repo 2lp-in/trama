@@ -132,8 +132,8 @@ use axum::Router;
 use serde::Deserialize;
 use trama_adapter_activitypub::{entry_object, is_publicly_fetchable};
 use trama_adapter_indieweb::{
-    atom_feed, json_feed, render_entry_page_with_theme, render_home_with_theme, JoajuRenderer,
-    OperatorProfile, Theme,
+    atom_feed, json_feed, render_entry_page_with_theme, render_home_with_theme_and_reactions,
+    JoajuRenderer, OperatorProfile, Theme,
 };
 use trama_storage_sqlite::SqliteStore;
 
@@ -677,7 +677,18 @@ async fn home(Extension(state): Extension<Arc<AppState>>) -> Response {
         .into_iter()
         .map(|entry| {
             let syndications = state.store.syndications_of(&entry.id).unwrap_or_default();
-            (entry, syndications)
+            // Contadores da lista (#125): mesma caixa unificada
+            // da página da entrada, sem filtro de protocolo.
+            let reactions = unified_inbox(&state.store, &entry.id, InboxFilter::default())
+                .map(|inbox| {
+                    inbox
+                        .reactions
+                        .into_iter()
+                        .map(|item| item.reaction)
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            (entry, syndications, reactions)
         })
         .collect();
     // Descoberta IndieAuth (#28): os endpoints de autorização e de
@@ -695,7 +706,7 @@ async fn home(Extension(state): Extension<Arc<AppState>>) -> Response {
     );
     (
         [link_header],
-        Html(render_home_with_theme(
+        Html(render_home_with_theme_and_reactions(
             &profile,
             &entries,
             &JoajuRenderer,
