@@ -250,6 +250,48 @@ async fn painel_lista_a_galeria_e_a_escolha_persiste_no_tenant() {
 }
 
 #[tokio::test]
+async fn painel_oferece_o_caderno_e_a_escolha_sai_na_home() {
+    // #128 / SPEC-039: o quarto tema aparece na galeria do
+    // painel com as amostras das duas variantes, a escolha
+    // grava por tenant e a home pública sai com a folha dele.
+    let store = store_with_password("lumen", "lumen.pink");
+    let probe = store.clone();
+    let addr = serve_single(store).await;
+    let cookie = login(addr, "lumen.pink").await;
+
+    let (page, csrf) = theme_page(addr, "lumen.pink", &cookie).await;
+    assert!(page.body.contains("Caderno"), "{}", page.body);
+    assert!(page.body.contains("value=\"caderno\""), "{}", page.body);
+    assert!(page.body.contains("background: #ffffff"), "{}", page.body);
+    assert!(page.body.contains("background: #171512"), "{}", page.body);
+
+    let result = request(
+        addr,
+        "lumen.pink",
+        "POST",
+        "/admin/theme",
+        Some(&cookie),
+        Some(&form_body(&[("csrf", &csrf), ("theme", "caderno")])),
+    )
+    .await;
+    assert_eq!(result.status, 303, "{}", result.body);
+    assert_eq!(
+        probe.tenant_setting("theme").unwrap(),
+        Some("caderno".to_string())
+    );
+
+    let home = request(addr, "lumen.pink", "GET", "/", None, None).await;
+    assert_eq!(home.status, 200, "{}", home.body);
+    assert!(home.body.contains("--trama-width: 38rem"), "{}", home.body);
+    assert!(
+        home.body.contains("--trama-heading-caps: small-caps"),
+        "{}",
+        home.body
+    );
+    assert!(home.body.contains("#7f1d1d"), "{}", home.body);
+}
+
+#[tokio::test]
 async fn tema_desconhecido_no_painel_e_recusado_e_nada_grava() {
     let store = store_with_password("lumen", "lumen.pink");
     let probe = store.clone();
