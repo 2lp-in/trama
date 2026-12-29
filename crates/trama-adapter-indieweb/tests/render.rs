@@ -1,5 +1,6 @@
 use trama_adapter_indieweb::{
-    atom_feed, entry_path, json_feed, render_entry_page, render_home, JoajuRenderer,
+    atom_feed, default_theme, entry_path, json_feed, render_entry_page, render_home,
+    render_home_with_reactions, render_home_with_theme_and_reactions, JoajuRenderer,
     OperatorProfile,
 };
 use trama_core::{
@@ -418,4 +419,101 @@ fn sindicacao_de_outro_protocolo_mantem_rotulo_do_protocolo() {
         html.contains(">ActivityPub</a>"),
         "protocolo não-IndieWeb devia manter o rótulo do protocolo: {html}"
     );
+}
+
+fn reacao(entry_id: &str, kind: ReactionType, seq: usize) -> UniversalReaction {
+    UniversalReaction {
+        id: format!("r-{seq}"),
+        entry_id: entry_id.into(),
+        protocol: Protocol::ActivityPub,
+        external_id: format!("https://mastodon.exemplo/status/{seq}"),
+        reaction_type: kind,
+        actor: ReactionActor {
+            native_id: Some("https://mastodon.exemplo/users/maria".into()),
+            name: Some("Maria".into()),
+            handle: Some("@maria@mastodon.exemplo".into()),
+            profile_url: Some("https://mastodon.exemplo/users/maria".into()),
+            avatar_url: None,
+        },
+        content_html: None,
+        parent_reaction_id: None,
+        created_at: "2026-12-13T13:00:00Z".into(),
+        ingested_at: "2026-12-13T13:01:00Z".into(),
+    }
+}
+
+#[test]
+fn home_lista_exibe_contador_de_reacoes_com_link_para_ancora() {
+    // #125 / aceite: a entrada da foto do Nemo na home mostra
+    // "13 curtidas · 2 respostas", ligando pra âncora de reações.
+    let nemo = entry(EntryType::Photo, "nemo");
+    let mut reactions: Vec<UniversalReaction> = (0..13)
+        .map(|i| reacao(&nemo.id, ReactionType::Like, i))
+        .collect();
+    reactions.extend((100..102).map(|i| reacao(&nemo.id, ReactionType::Reply, i)));
+    let html = render_home_with_reactions(
+        &profile(),
+        &[(nemo, vec![], reactions)],
+        &JoajuRenderer,
+    );
+    assert!(html.contains("reactions-summary"), "{html}");
+    assert!(html.contains("13 curtidas · 2 respostas"), "{html}");
+    assert!(
+        html.contains("href=\"https://lumen.pink/notes/nemo#reactions\""),
+        "contador deve ligar pra pagina da nota na ancora de reacoes: {html}"
+    );
+    // O mesmo texto do resumo da página da nota.
+    let pagina = render_entry_page(
+        &profile(),
+        &entry(EntryType::Photo, "nemo"),
+        &[],
+        &{
+            let n = entry(EntryType::Photo, "nemo");
+            let mut r: Vec<UniversalReaction> = (0..13)
+                .map(|i| reacao(&n.id, ReactionType::Like, i))
+                .collect();
+            r.extend((100..102).map(|i| reacao(&n.id, ReactionType::Reply, i)));
+            r
+        },
+        &JoajuRenderer,
+    )
+    .unwrap();
+    assert!(pagina.contains("13 curtidas · 2 respostas"), "{pagina}");
+}
+
+#[test]
+fn home_lista_omite_contador_quando_sem_reacoes() {
+    // Decisão do desenho (SPEC-004 §6.2): sem reação, a linha é
+    // omitida na lista — nada de linha zerada.
+    let html = render_home_with_reactions(
+        &profile(),
+        &[(entry(EntryType::Note, "ola"), vec![], vec![])],
+        &JoajuRenderer,
+    );
+    assert!(html.contains("h-entry"), "{html}");
+    assert!(
+        !html.contains("reactions-summary"),
+        "entrada sem reacoes nao pode exibir linha zerada na lista: {html}"
+    );
+    assert!(!html.contains("0 curtidas"), "{html}");
+}
+
+#[test]
+fn home_lista_contador_por_entrada_sem_vazar_e_mf2_intacto() {
+    let com = entry(EntryType::Note, "com");
+    let sem = entry(EntryType::Note, "sem");
+    let reactions = vec![reacao(&com.id, ReactionType::Like, 1)];
+    let html = render_home_with_theme_and_reactions(
+        &profile(),
+        &[(com, vec![], reactions), (sem, vec![], vec![])],
+        &JoajuRenderer,
+        default_theme(),
+    );
+    // Um contador só, o da entrada com reação.
+    assert_eq!(html.matches("reactions-summary").count(), 1, "{html}");
+    assert!(html.contains("1 curtidas"), "{html}");
+    // mf2 intacto: um h-entry por entrada, nenhum u-comment/h-cite.
+    assert_eq!(html.matches("class=\"h-entry\"").count(), 2, "{html}");
+    assert!(!html.contains("u-comment"), "{html}");
+    assert!(!html.contains("h-cite"), "{html}");
 }
