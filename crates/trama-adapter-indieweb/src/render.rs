@@ -714,58 +714,56 @@ pub fn render_reactions(reactions: &[UniversalReaction]) -> String {
 /// `<details>` do seu tipo (#124).
 fn render_reaction_item(reaction: &UniversalReaction) -> String {
     let mut out = String::new();
-    {
-        out.push_str("<li class=\"u-comment h-cite\">\n");
-        // Autor da reação: tudo escapado, URL só se for http/https.
-        let actor_name = reaction
-            .actor
-            .name
-            .as_deref()
-            .or(reaction.actor.handle.as_deref())
-            .unwrap_or("alguém");
-        out.push_str("<span class=\"p-author h-card\">");
-        if let Some(avatar) = reaction.actor.avatar_url.as_deref().and_then(safe_http_url) {
-            out.push_str(&format!(
-                "<img class=\"u-photo\" src=\"{}\" alt=\"\">",
-                escape_attr(avatar)
-            ));
-        }
-        match reaction
-            .actor
-            .profile_url
-            .as_deref()
-            .and_then(safe_http_url)
-        {
-            Some(url) => out.push_str(&format!(
-                "<a class=\"p-name u-url\" href=\"{}\">{}</a>",
-                escape_attr(url),
-                escape_text(actor_name)
-            )),
-            None => out.push_str(&format!(
-                "<span class=\"p-name\">{}</span>",
-                escape_text(actor_name)
-            )),
-        }
-        out.push_str("</span>\n");
+    out.push_str("<li class=\"u-comment h-cite\">\n");
+    // Autor da reação: tudo escapado, URL só se for http/https.
+    let actor_name = reaction
+        .actor
+        .name
+        .as_deref()
+        .or(reaction.actor.handle.as_deref())
+        .unwrap_or("alguém");
+    out.push_str("<span class=\"p-author h-card\">");
+    if let Some(avatar) = reaction.actor.avatar_url.as_deref().and_then(safe_http_url) {
         out.push_str(&format!(
-            "<span class=\"reaction-kind\">{}</span> <span class=\"reaction-origin\">{}</span>\n",
-            reaction_label(reaction.reaction_type),
-            protocol_label(reaction.protocol)
+            "<img class=\"u-photo\" src=\"{}\" alt=\"\">",
+            escape_attr(avatar)
         ));
-        if let Some(content) = &reaction.content_html {
-            // Já nasce sanitizado no ingestor; sanitiza de novo na exibição,
-            // porque página pública não confia em dado de terceiro gravado.
-            let clean = sanitize_html(content);
-            if !clean.trim().is_empty() {
-                out.push_str(&format!("<div class=\"e-content\">{clean}</div>\n"));
-            }
-        }
-        out.push_str(&format!(
-            "<time class=\"dt-published\" datetime=\"{}\">{}</time>\n",
-            escape_attr(&reaction.created_at),
-            escape_text(&reaction.created_at)
-        ));
-        out.push_str("</li>\n");
     }
+    match reaction
+        .actor
+        .profile_url
+        .as_deref()
+        .and_then(safe_http_url)
+    {
+        Some(url) => out.push_str(&format!(
+            "<a class=\"p-name u-url\" href=\"{}\">{}</a>",
+            escape_attr(url),
+            escape_text(actor_name)
+        )),
+        None => out.push_str(&format!(
+            "<span class=\"p-name\">{}</span>",
+            escape_text(actor_name)
+        )),
+    }
+    out.push_str("</span>\n");
+    out.push_str(&format!(
+        "<span class=\"reaction-kind\">{}</span> <span class=\"reaction-origin\">{}</span>\n",
+        reaction_label(reaction.reaction_type),
+        protocol_label(reaction.protocol)
+    ));
+    if let Some(content) = &reaction.content_html {
+        // Já nasce sanitizado no ingestor; sanitiza de novo na exibição,
+        // porque página pública não confia em dado de terceiro gravado.
+        let clean = sanitize_html(content);
+        if !clean.trim().is_empty() {
+            out.push_str(&format!("<div class=\"e-content\">{clean}</div>\n"));
+        }
+    }
+    out.push_str(&format!(
+        "<time class=\"dt-published\" datetime=\"{}\">{}</time>\n",
+        escape_attr(&reaction.created_at),
+        escape_text(&reaction.created_at)
+    ));
+    out.push_str("</li>\n");
     out
 }
