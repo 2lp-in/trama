@@ -361,3 +361,90 @@ fn variavel_do_tema_le_a_variante_pedida_e_so_ela() {
     assert_eq!(casa.variable(true, "--trama-width"), None);
     assert_eq!(casa.variable(false, "--nao-existe"), None);
 }
+
+#[test]
+fn todo_tema_define_o_separador_de_entradas_nas_duas_variantes() {
+    // #127 (SPEC-039): a separacao entre posts da lista le a
+    // variavel --trama-separator do tema — regra completa da
+    // linha (largura, estilo e cor) — definida na variante
+    // clara e na escura de cada tema da galeria. Tema sem a
+    // variavel numa variante deixaria a lista sem fronteira
+    // justamente naquela variante.
+    for tema in gallery() {
+        for dark in [false, true] {
+            let variante = if dark { "escura" } else { "clara" };
+            let valor = tema.variable(dark, "--trama-separator").unwrap_or_else(|| {
+                panic!(
+                    "{} {variante}: --trama-separator nao definida",
+                    tema.id
+                )
+            });
+            assert!(
+                valor.contains("px solid"),
+                "{} {variante}: separador deve ser regra completa (largura + solid + cor): {valor}",
+                tema.id
+            );
+            assert!(
+                valor.contains('#'),
+                "{} {variante}: separador deve trazer a cor do tema: {valor}",
+                tema.id
+            );
+        }
+        // A folha emitida carrega a variavel nas duas variantes:
+        // uma ocorrencia em :root e outra no bloco escuro.
+        let css = tema.css();
+        assert_eq!(
+            css.matches("--trama-separator:").count(),
+            2,
+            "{}: a folha deve definir --trama-separator na clara e na escura: {css}",
+            tema.id
+        );
+    }
+}
+
+#[test]
+fn home_com_tres_entradas_separa_posts_pela_folha_estrutural() {
+    // #127 (SPEC-039): a fronteira entre posts mora na folha
+    // estrutural compartilhada — regra do irmao adjacente no
+    // h-feed, com border-top pela variavel do tema (com o
+    // fallback que garante a separacao mesmo sem a variavel)
+    // e respiro por padding. Vale pra todo tema da galeria,
+    // porque a regra e uma so.
+    let entradas = [
+        (entry("um"), vec![]),
+        (entry("dois"), vec![]),
+        (entry("tres"), vec![]),
+    ];
+    for tema in gallery() {
+        let html = render_home_with_theme(&profile(), &entradas, &JoajuRenderer, tema);
+        assert_eq!(
+            html.matches("class=\"h-entry\"").count(),
+            3,
+            "{}: a home de prova tem 3 entradas: {html}",
+            tema.id
+        );
+        for trecho in [
+            ".h-feed .h-entry + .h-entry",
+            "border-top: var(--trama-separator, 1px solid var(--trama-fg))",
+            "padding-top: var(--trama-block-gap)",
+        ] {
+            assert!(
+                html.contains(trecho),
+                "{}: faltou {trecho} na folha da home: {html}",
+                tema.id
+            );
+        }
+    }
+    // O tema sintetico, que nao define --trama-separator, tambem
+    // carrega a regra estrutural com o fallback: a separacao
+    // existe mesmo quando o tema nao da a aparencia dela.
+    let html = render_home_with_theme(&profile(), &entradas, &JoajuRenderer, &TEMA_PROVA);
+    assert!(
+        html.contains(".h-feed .h-entry + .h-entry"),
+        "tema sem variavel tambem separa pelo fallback: {html}"
+    );
+    assert!(
+        html.contains("border-top: var(--trama-separator, 1px solid var(--trama-fg))"),
+        "regra estrutural com fallback presente: {html}"
+    );
+}
