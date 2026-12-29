@@ -91,6 +91,20 @@ Não confiar cegamente no POST /webmention: qualquer pessoa pode mandar um POST 
 Evitar eco de comentários na página pública: ao renderizar reactions no HTML da postagem, usar marcação de comentário (u-comment h-cite), nunca repetir h-entry de nível superior para reações de terceiros (ADR-004).
 Resolução de URLs relativas em source: ao inspecionar o HTML de source em uma Webmention, resolver href relativo contra a URL base de source antes de comparar com target.
 
+## 6.1. Cabeçalho h-card da operadora (ticket #123, 2026-12-29)
+
+O cartão do topo (`render_h_card`) mostra o nome da operadora uma única
+vez: o `p-name` (com `u-url` para a home) é sempre emitido. O apelido
+(`p-nickname`, o handle) só entra no markup quando for diferente do
+nome exibido — comparação após aparar espaços, sem distinguir
+maiúsculas de minúsculas (ex.: nome "Blau" e handle "blau" são o mesmo
+rótulo e não se repetem; nome "Lumen Müller" e handle "lumen" são
+distintos e os dois aparecem). Sem `display_name`, o nome exibido é o
+próprio handle, logo o `p-nickname` nunca é emitido nesse caso. A
+regra vale para a home e para as páginas de entrada, que compartilham
+o mesmo `render_h_card`. O mf2 segue válido: `p-name` presente sempre;
+`p-nickname` presente apenas quando exibido.
+
 ## 6. Estado de implementação (ticket #7, 2026-12-13)
 
 Webmention entrada e saída implementados. Divergências conscientes desta
