@@ -19,6 +19,17 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
   completo. O servidor busca as reações de cada entrada pela
   caixa unificada, a mesma consulta da página da entrada.
   mf2 intacto: nenhum `u-comment` nem `h-entry` extra na lista.
+- Rodapé de página (colofão) em todas as páginas públicas
+  (#126, SPEC-004 §6.3): o `page_shell` fecha a home, as páginas
+  de entrada e qualquer página montada no shell com um
+  `<footer class="page-footer">` filho direto de `<body>` — o
+  landmark `contentinfo` da página, distinto do `<footer>`
+  interno de cada `h-entry`. O rodapé traz a identidade da
+  operadora do tenant (nome exibido ligando pra home e
+  `@handle`), os links pros feeds do tenant (Atom e JSON Feed)
+  e a linha de colofão "Publicado com Trama". Sem classe mf2
+  nova; a pele é a regra `.page-footer` da folha estrutural
+  compartilhada, lendo só variáveis do tema.
 - Galeria de temas, ciclo A do #117 (SPEC-039): mecanismo de
   temas embutidos no adapter IndieWeb (registro fechado de
   temas, cada um só pele — variáveis CSS de cor, fonte e
