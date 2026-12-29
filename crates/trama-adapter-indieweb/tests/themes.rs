@@ -166,6 +166,187 @@ fn renderizar_sem_tema_declarado_e_renderizar_o_da_casa() {
 }
 
 #[test]
+fn galeria_da_fase_1_tem_casa_mare_e_mata_nesta_ordem() {
+    // Decisão 6 do #108 + SPEC-039 (ciclo B): a galeria inicial
+    // fecha com os três temas, na ordem em que o painel lista.
+    let ids: Vec<&str> = gallery().iter().map(|tema| tema.id).collect();
+    assert_eq!(ids, ["casa", "mare", "mata"]);
+    let mare = theme_by_id("mare").expect("a galeria tem o tema Maré");
+    let mata = theme_by_id("mata").expect("a galeria tem o tema Mata");
+    assert_eq!(mare.name, "Maré");
+    assert_eq!(mata.name, "Mata");
+    assert_eq!(resolve_theme(Some("mare")), mare);
+    assert_eq!(resolve_theme(Some("mata")), mata);
+}
+
+/// O valor vigente de uma variável numa variante: a escura
+/// herda da clara o que não redefine (como o CSS faz).
+fn efetiva(tema: &Theme, dark: bool, nome: &str) -> Option<&'static str> {
+    tema.variable(dark, nome).or_else(|| tema.variable(false, nome))
+}
+
+#[test]
+fn mare_e_mata_tem_as_paletas_e_metricas_da_spec_039() {
+    let mare = theme_by_id("mare").unwrap();
+    // Serifa do sistema pra leitura longa; nenhuma fonte externa.
+    let fonte_mare = efetiva(mare, false, "--trama-font").unwrap();
+    assert!(fonte_mare.contains("Georgia"), "{fonte_mare}");
+    assert!(fonte_mare.contains("serif"), "{fonte_mare}");
+    assert_eq!(efetiva(mare, false, "--trama-width"), Some("40rem"));
+    assert_eq!(efetiva(mare, false, "--trama-line-height"), Some("1.75"));
+    // Azuis profundos; o acento quente é a cor do link.
+    assert_eq!(efetiva(mare, false, "--trama-bg"), Some("#edf3f6"));
+    assert_eq!(efetiva(mare, false, "--trama-fg"), Some("#0e2a3f"));
+    assert_eq!(efetiva(mare, false, "--trama-link"), Some("#9c4400"));
+    assert_eq!(efetiva(mare, true, "--trama-bg"), Some("#081826"));
+    assert_eq!(efetiva(mare, true, "--trama-fg"), Some("#d9e8f2"));
+    assert_eq!(efetiva(mare, true, "--trama-link"), Some("#ffb35c"));
+
+    let mata = theme_by_id("mata").unwrap();
+    let fonte_mata = efetiva(mata, false, "--trama-font").unwrap();
+    assert!(fonte_mata.contains("system-ui"), "{fonte_mata}");
+    assert_eq!(efetiva(mata, false, "--trama-width"), Some("44rem"));
+    assert_eq!(efetiva(mata, false, "--trama-line-height"), Some("1.65"));
+    // Os verdes da mata, nas duas variantes.
+    assert_eq!(efetiva(mata, false, "--trama-bg"), Some("#f2f6ee"));
+    assert_eq!(efetiva(mata, false, "--trama-fg"), Some("#1c3320"));
+    assert_eq!(efetiva(mata, false, "--trama-link"), Some("#0f5a2a"));
+    assert_eq!(efetiva(mata, true, "--trama-bg"), Some("#0b1a10"));
+    assert_eq!(efetiva(mata, true, "--trama-fg"), Some("#dcede2"));
+    assert_eq!(efetiva(mata, true, "--trama-link"), Some("#93d99a"));
+
+    // Nenhum dos dois chama recurso externo na folha.
+    for tema in [mare, mata] {
+        let css = tema.css();
+        for proibido in ["@import", "url(", "http://", "https://"] {
+            assert!(!css.contains(proibido), "folha com {proibido}: {css}");
+        }
+    }
+}
+
+/// Luminância relativa WCAG 2.x de uma cor `#rrggbb`.
+fn luminancia(hex: &str) -> Option<f64> {
+    let hex = hex.strip_prefix('#')?;
+    if hex.len() != 6 {
+        return None;
+    }
+    let canal = |i: usize| -> Option<f64> {
+        let v = u8::from_str_radix(&hex[i..i + 2], 16).ok()? as f64 / 255.0;
+        Some(if v <= 0.03928 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        })
+    };
+    Some(0.2126 * canal(0)? + 0.7152 * canal(2)? + 0.0722 * canal(4)?)
+}
+
+fn razao_contraste(a: &str, b: &str) -> Option<f64> {
+    let (la, lb) = (luminancia(a)?, luminancia(b)?);
+    let (maior, menor) = if la >= lb { (la, lb) } else { (lb, la) };
+    Some((maior + 0.05) / (menor + 0.05))
+}
+
+/// A cor do texto a 75% de opacidade sobre o fundo — o caso do
+/// rodapé `.syndication` (0.875em, `opacity: 0.75` na folha
+/// estrutural), que também é texto e também deve o AA.
+fn mistura(fg: &str, bg: &str) -> Option<String> {
+    let parse = |h: &str| -> Option<[u8; 3]> {
+        let h = h.strip_prefix('#')?;
+        Some([
+            u8::from_str_radix(&h[0..2], 16).ok()?,
+            u8::from_str_radix(&h[2..4], 16).ok()?,
+            u8::from_str_radix(&h[4..6], 16).ok()?,
+        ])
+    };
+    let (f, b) = (parse(fg)?, parse(bg)?);
+    let m: Vec<u8> = (0..3)
+        .map(|i| (0.75 * f64::from(f[i]) + 0.25 * f64::from(b[i])).round() as u8)
+        .collect();
+    Some(format!("#{:02x}{:02x}{:02x}", m[0], m[1], m[2]))
+}
+
+#[test]
+fn contraste_aa_nas_duas_variantes_de_todo_tema_com_cores_hex() {
+    // R2 do #108 como aceite mensurável: pra cada tema da
+    // galeria e cada variante cujas cores são hex (a clara da
+    // casa usa cores de sistema do navegador e não entra na
+    // conta — comportamento da SPEC-029), texto, link e a
+    // mistura da sindicação passam de 4.5 sobre o fundo.
+    let mut medidas = 0;
+    for tema in gallery() {
+        for dark in [false, true] {
+            let (bg, fg, link) = (
+                efetiva(tema, dark, "--trama-bg"),
+                efetiva(tema, dark, "--trama-fg"),
+                efetiva(tema, dark, "--trama-link"),
+            );
+            let (Some(bg), Some(fg), Some(link)) = (bg, fg, link) else {
+                continue;
+            };
+            let (Some(r_texto), Some(r_link)) =
+                (razao_contraste(fg, bg), razao_contraste(link, bg))
+            else {
+                continue;
+            };
+            medidas += 1;
+            let variante = if dark { "escura" } else { "clara" };
+            assert!(
+                r_texto >= 4.5,
+                "{} {variante}: texto/fundo = {r_texto:.2} < 4.5",
+                tema.id
+            );
+            assert!(
+                r_link >= 4.5,
+                "{} {variante}: link/fundo = {r_link:.2} < 4.5",
+                tema.id
+            );
+            let sind = mistura(fg, bg).expect("cores hex misturam");
+            let r_sind = razao_contraste(&sind, bg).unwrap();
+            assert!(
+                r_sind >= 4.5,
+                "{} {variante}: sindicação/fundo = {r_sind:.2} < 4.5",
+                tema.id
+            );
+        }
+    }
+    // A conta não pode passar em silêncio: casa escura, Maré e
+    // Mata nas duas variantes são hex e entram — 5 medições.
+    assert_eq!(medidas, 5, "variantes hex medidas: {medidas}");
+}
+
+#[test]
+fn html_identico_entre_casa_mare_e_mata() {
+    // R1 com os temas de verdade da galeria: home e página de
+    // entrada com a mesma estrutura nos três temas.
+    let entradas = [(entry("ola"), vec![])];
+    let casa = theme_by_id("casa").unwrap();
+    let home_casa = render_home_with_theme(&profile(), &entradas, &JoajuRenderer, casa);
+    let pagina_casa =
+        render_entry_page_with_theme(&profile(), &entry("ola"), &[], &[], &JoajuRenderer, casa)
+            .unwrap();
+    for id in ["mare", "mata"] {
+        let tema = theme_by_id(id).unwrap();
+        let home = render_home_with_theme(&profile(), &entradas, &JoajuRenderer, tema);
+        assert_ne!(home, home_casa, "a pele do {id} muda a folha");
+        assert_eq!(
+            sem_folha(&home),
+            sem_folha(&home_casa),
+            "a estrutura da home é idêntica no tema {id} (R1)"
+        );
+        let pagina =
+            render_entry_page_with_theme(&profile(), &entry("ola"), &[], &[], &JoajuRenderer, tema)
+                .unwrap();
+        assert_eq!(
+            sem_folha(&pagina),
+            sem_folha(&pagina_casa),
+            "a estrutura da página é idêntica no tema {id} (R1)"
+        );
+        assert!(pagina.contains("class=\"h-entry\""), "{pagina}");
+    }
+}
+
+#[test]
 fn variavel_do_tema_le_a_variante_pedida_e_so_ela() {
     // Theme::variable é a leitura que o painel usa pras
     // amostras de cor: variante clara e escura são conjuntos
