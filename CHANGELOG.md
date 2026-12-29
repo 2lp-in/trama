@@ -8,6 +8,21 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
 
 ### Adicionado
 
+- Reações da página da entrada agrupadas por tipo em `<details>`
+  (#124, SPEC-004 §6.3): o bloco de reações deixa a lista corrida
+  única e passa a um `<details class="reactions-group">` por tipo
+  com reação (curtidas, respostas, reposts, citações, bookmarks,
+  menções, rsvps, nesta ordem), com o `<summary>` carregando o
+  contador do tipo ("13 curtidas") derivado da mesma fonte da
+  linha de resumo (`reaction_counts`/`reaction_count_text`, a
+  formatação compartilhada do #125). Só respostas nascem abertas
+  (`open`); curtidas e demais tipos nascem fechados — a nota com
+  muitas reações abre enxuta e cada tipo expande no clique, sem
+  JavaScript (`<details>` puro). Tipo sem reação não ganha grupo
+  vazio; sem nenhuma reação, o bloco segue só com a linha zerada.
+  O mf2 das reações (`u-comment h-cite`, autor, conteúdo
+  sanitizado) se mantém dentro dos grupos, na ordem de chegada
+  de cada tipo.
 - Contador de reações na lista de posts (#125, SPEC-004 §6.2):
   cada `h-entry` da home com ao menos uma reação exibe a sua
   linha `reactions-summary` — o mesmo texto do resumo da
