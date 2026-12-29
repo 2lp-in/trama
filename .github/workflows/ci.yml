@@ -32,7 +32,7 @@ jobs:
     if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/lumenpink/gost-ci-rust:latest
+      image: ghcr.io/${{ github.repository_owner }}/gost-ci-rust:latest
     steps:
       - name: "Checkout repository"
         uses: actions/checkout@v4
