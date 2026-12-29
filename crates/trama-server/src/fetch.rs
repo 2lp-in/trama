@@ -35,7 +35,7 @@ use url::Url;
 pub const MAX_SOURCE_BYTES: usize = 512 * 1024;
 const MAX_REDIRECTS: usize = 5;
 const TIMEOUT: Duration = Duration::from_secs(10);
-const USER_AGENT: &str = "Trama/0.1 (+https://gambi.2lp.in/lumen/trama)";
+const USER_AGENT: &str = "Trama/0.1 (+https://gambi.2lp.in/2lp-in/trama)";
 
 /// Resposta de um fetch já validado.
 #[derive(Debug, Clone)]

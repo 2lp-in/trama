@@ -81,8 +81,8 @@ pub fn nodeinfo_document(
         "software": {
             "name": "trama",
             "version": version,
-            "repository": "https://gambi.2lp.in/lumen/trama",
-            "homepage": "https://gambi.2lp.in/lumen/trama",
+            "repository": "https://gambi.2lp.in/2lp-in/trama",
+            "homepage": "https://gambi.2lp.in/2lp-in/trama",
         },
         "protocols": ["activitypub"],
         "services": { "inbound": [], "outbound": [] },
