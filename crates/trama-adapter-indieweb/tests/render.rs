@@ -70,6 +70,80 @@ fn home_tem_h_card_rel_me_e_stream_publico() {
 }
 
 #[test]
+fn cabecalho_nao_duplica_nome_quando_apelido_igual_ao_nome() {
+    // #123: profile() é Lumen/lumen — iguais a menos da caixa.
+    // O cabeçalho mostra o nome uma vez: p-name presente,
+    // p-nickname fora do markup, na home e na página de nota.
+    let home = render_home(
+        &profile(),
+        &[(entry(EntryType::Note, "ola"), vec![])],
+        &JoajuRenderer,
+    );
+    let pagina = render_entry_page(
+        &profile(),
+        &entry(EntryType::Note, "ola"),
+        &[],
+        &[],
+        &JoajuRenderer,
+    )
+    .unwrap();
+    for (nome, html) in [("home", &home), ("nota", &pagina)] {
+        assert!(html.contains("class=\"p-name u-url\""), "{nome}: {html}");
+        assert!(
+            !html.contains("p-nickname"),
+            "{nome}: apelido igual ao nome não pode duplicar a leitura: {html}"
+        );
+    }
+
+    // O caso ao vivo da Blau: nome "Blau", handle "blau".
+    let blau = OperatorProfile {
+        handle: "blau".into(),
+        display_name: Some("Blau".into()),
+        ..profile()
+    };
+    let home = render_home(&blau, &[], &JoajuRenderer);
+    assert!(!home.contains("p-nickname"), "{home}");
+}
+
+#[test]
+fn cabecalho_sem_nome_exibido_nao_emite_p_nickname() {
+    // Sem display_name, o nome exibido é o próprio handle:
+    // emitir p-nickname repetiria o mesmo rótulo.
+    let mut sem_nome = profile();
+    sem_nome.display_name = None;
+    let home = render_home(&sem_nome, &[], &JoajuRenderer);
+    assert!(home.contains("class=\"p-name u-url\""), "{home}");
+    assert!(!home.contains("p-nickname"), "{home}");
+}
+
+#[test]
+fn cabecalho_mostra_apelido_quando_diferente_do_nome() {
+    // Nome composto com handle curto: os dois são informação
+    // distinta e os dois aparecem, na home e na página de nota.
+    let mut distinta = profile();
+    distinta.display_name = Some("Lumen Müller".into());
+    let home = render_home(
+        &distinta,
+        &[(entry(EntryType::Note, "ola"), vec![])],
+        &JoajuRenderer,
+    );
+    let pagina = render_entry_page(
+        &distinta,
+        &entry(EntryType::Note, "ola"),
+        &[],
+        &[],
+        &JoajuRenderer,
+    )
+    .unwrap();
+    for (nome, html) in [("home", &home), ("nota", &pagina)] {
+        assert!(
+            html.contains("<span class=\"p-nickname\">lumen</span>"),
+            "{nome}: apelido diferente do nome deve aparecer: {html}"
+        );
+    }
+}
+
+#[test]
 fn pagina_por_tipo_com_mf2_completo() {
     let mut artigo = entry(EntryType::Article, "artigo");
     artigo.title = Some("Um artigo".into());

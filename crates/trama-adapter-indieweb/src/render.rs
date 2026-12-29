@@ -121,10 +121,17 @@ fn render_h_card(profile: &OperatorProfile) -> String {
         escape_attr(&profile.home_url()),
         escape_text(profile.name())
     ));
-    out.push_str(&format!(
-        "<span class=\"p-nickname\">{}</span>\n",
-        escape_text(&profile.handle)
-    ));
+    // #123: o apelido só aparece quando é informação distinta do
+    // nome exibido — iguais a menos de caixa e espaços, repetir o
+    // handle ao lado do nome lia o nome duas vezes ("Blau Blau").
+    let nome = profile.name().trim().to_lowercase();
+    let apelido = profile.handle.trim().to_lowercase();
+    if apelido != nome {
+        out.push_str(&format!(
+            "<span class=\"p-nickname\">{}</span>\n",
+            escape_text(&profile.handle)
+        ));
+    }
     if let Some(summary) = &profile.summary {
         out.push_str(&format!(
             "<p class=\"p-note\">{}</p>\n",
