@@ -105,6 +105,43 @@ regra vale para a home e para as páginas de entrada, que compartilham
 o mesmo `render_h_card`. O mf2 segue válido: `p-name` presente sempre;
 `p-nickname` presente apenas quando exibido.
 
+## 6.2. Contador de reações na lista de posts (ticket #125, 2026-12-29)
+
+A home (`h-feed`) exibe, dentro de cada `h-entry` listável, a sua linha
+de contadores de reações — a mesma linha `reactions-summary` da página
+da entrada, com o mesmo texto e a mesma ordem de contagem (curtidas,
+respostas, reposts, citações, bookmarks, menções, rsvps). A formatação
+do texto nasce de uma única função compartilhada
+(`reactions_summary_text`), usada tanto pelo bloco completo de
+reações da página da entrada (`render_reactions`) quanto pela linha
+da lista: nada de duplicar a formatação dos contadores.
+
+Na lista, a linha é um elo para a âncora de reações da página da
+entrada: `<p class="reactions-summary"><a href="{canônica}#reactions">`
+`{texto}</a></p>`, emitida dentro do `h-entry`, depois do `<footer>`
+da entrada. Ela não carrega a lista de reações (`u-comment h-cite`)
+nem cria um segundo `h-entry` — o mf2 da lista segue intacto, com um
+`h-entry` por entrada listável.
+
+**Decisão sobre entrada sem reações: a linha é omitida.** Entrada sem
+nenhuma reação viva não exibe linha zerada na lista. Motivo: a linha
+zerada em toda entrada sem reação é ruído visual na leitura da home
+e não informa nada além da ausência, que a própria omissão já
+comunica; a página da entrada continua exibindo o bloco completo,
+com a linha zerada, porque lá o bloco é o destino da âncora. A regra
+vale para os três temas (Casa, Maré e Mata), porque a linha nasce na
+renderização compartilhada, não na folha de cada tema.
+
+Fluxo de dados: o servidor, no handler da home, busca as reações de
+cada entrada pela mesma caixa unificada (`unified_inbox`) que a
+página da entrada consome — mesma consulta, mesmos critérios de
+visibilidade pública — e entrega as reações ao lado da entrada e dos
+seus registros de sindicação. As variantes novas da renderização são
+`render_home_with_reactions` e
+`render_home_with_theme_and_reactions`; `render_home` e
+`render_home_with_theme` seguem como atalhos sem reações (lista
+vazia por entrada), preservando os chamadores existentes.
+
 ## 6. Estado de implementação (ticket #7, 2026-12-13)
 
 Webmention entrada e saída implementados. Divergências conscientes desta
