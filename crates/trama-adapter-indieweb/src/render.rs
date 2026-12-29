@@ -191,21 +191,24 @@ pub fn render_home_with_theme(
 /// reações da sua página; sem reações, a linha é omitida.
 pub fn render_home_with_reactions(
     profile: &OperatorProfile,
-    entries: &[(UniversalEntry, Vec<SyndicationRecord>, Vec<UniversalReaction>)],
+    entries: &[(
+        UniversalEntry,
+        Vec<SyndicationRecord>,
+        Vec<UniversalReaction>,
+    )],
     renderer: &dyn MarkdownRenderer,
 ) -> String {
-    render_home_with_theme_and_reactions(
-        profile,
-        entries,
-        renderer,
-        crate::themes::default_theme(),
-    )
+    render_home_with_theme_and_reactions(profile, entries, renderer, crate::themes::default_theme())
 }
 
 /// Página raiz com contadores e tema escolhido (#125 + SPEC-039).
 pub fn render_home_with_theme_and_reactions(
     profile: &OperatorProfile,
-    entries: &[(UniversalEntry, Vec<SyndicationRecord>, Vec<UniversalReaction>)],
+    entries: &[(
+        UniversalEntry,
+        Vec<SyndicationRecord>,
+        Vec<UniversalReaction>,
+    )],
     renderer: &dyn MarkdownRenderer,
     theme: &crate::themes::Theme,
 ) -> String {
@@ -229,9 +232,14 @@ fn render_home_impl(
     let mut body = String::new();
     body.push_str(&render_h_card(profile));
     body.push_str("<main class=\"h-feed\">\n");
-    for (entry, syndications, reactions) in items.iter().filter(|(entry, _, _)| is_listable(entry)) {
+    for (entry, syndications, reactions) in items.iter().filter(|(entry, _, _)| is_listable(entry))
+    {
         body.push_str(&render_entry_fragment_with_summary(
-            profile, entry, syndications, reactions, renderer,
+            profile,
+            entry,
+            syndications,
+            reactions,
+            renderer,
         ));
     }
     body.push_str("</main>\n");

@@ -8,6 +8,17 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
 
 ### Adicionado
 
+- Contador de reações na lista de posts (#125, SPEC-004 §6.2):
+  cada `h-entry` da home com ao menos uma reação exibe a sua
+  linha `reactions-summary` — o mesmo texto do resumo da
+  página da entrada, formatado pela função compartilhada
+  `reactions_summary_text` — como elo pra âncora de reações
+  da página da entrada (`{canônica}#reactions`). Entrada sem
+  reações omite a linha na lista (decisão registrada na
+  SPEC-004 §6.2); a página da entrada segue com o bloco
+  completo. O servidor busca as reações de cada entrada pela
+  caixa unificada, a mesma consulta da página da entrada.
+  mf2 intacto: nenhum `u-comment` nem `h-entry` extra na lista.
 - Galeria de temas, ciclo A do #117 (SPEC-039): mecanismo de
   temas embutidos no adapter IndieWeb (registro fechado de
   temas, cada um só pele — variáveis CSS de cor, fonte e

@@ -451,11 +451,7 @@ fn home_lista_exibe_contador_de_reacoes_com_link_para_ancora() {
         .map(|i| reacao(&nemo.id, ReactionType::Like, i))
         .collect();
     reactions.extend((100..102).map(|i| reacao(&nemo.id, ReactionType::Reply, i)));
-    let html = render_home_with_reactions(
-        &profile(),
-        &[(nemo, vec![], reactions)],
-        &JoajuRenderer,
-    );
+    let html = render_home_with_reactions(&profile(), &[(nemo, vec![], reactions)], &JoajuRenderer);
     assert!(html.contains("reactions-summary"), "{html}");
     assert!(html.contains("13 curtidas · 2 respostas"), "{html}");
     assert!(
