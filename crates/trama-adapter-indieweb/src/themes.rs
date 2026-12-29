@@ -97,10 +97,73 @@ const CASA: Theme = Theme {
     ],
 };
 
+/// Maré: o tema da Blau (SPEC-039, ciclo B do #117) — azuis
+/// profundos com um acento quente, pensado pra leitura longa
+/// e noturna. O acento é a cor do link (âmbar queimado na
+/// clara, âmbar quente na escura); a pilha é a serifa do
+/// sistema (fonte do sistema, nada hospedado nem externo) e a
+/// entrelinha 1.75 é a mais folgada da galeria.
+const MARE: Theme = Theme {
+    id: "mare",
+    name: "Maré",
+    description: "Azuis profundos com um acento quente: serifa do sistema, \
+                  coluna de 40rem e entrelinha folgada pra leitura longa, \
+                  de dia ou de noite.",
+    light: &[
+        (
+            "--trama-font",
+            "Georgia, \"Palatino Linotype\", \"Book Antiqua\", Palatino, serif",
+        ),
+        ("--trama-width", "40rem"),
+        ("--trama-line-height", "1.75"),
+        ("--trama-padding", "1.25rem"),
+        ("--trama-block-gap", "1.75rem"),
+        ("--trama-paragraph-gap", "0.9rem"),
+        ("--trama-bg", "#edf3f6"),
+        ("--trama-fg", "#0e2a3f"),
+        ("--trama-link", "#9c4400"),
+    ],
+    dark: &[
+        ("--trama-bg", "#081826"),
+        ("--trama-fg", "#d9e8f2"),
+        ("--trama-link", "#ffb35c"),
+    ],
+};
+
+/// Mata: o terceiro tema da galeria (SPEC-039, ciclo B do
+/// #117) — os verdes da mata, contraponto dos azuis da Maré.
+/// Pilha sans do sistema, coluna mais larga (44rem) e
+/// entrelinha 1.65.
+const MATA: Theme = Theme {
+    id: "mata",
+    name: "Mata",
+    description: "Os verdes da mata: fonte do sistema, coluna larga de \
+                  44rem e um verde profundo que descansa a vista.",
+    light: &[
+        (
+            "--trama-font",
+            "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
+        ),
+        ("--trama-width", "44rem"),
+        ("--trama-line-height", "1.65"),
+        ("--trama-padding", "1rem"),
+        ("--trama-block-gap", "1.5rem"),
+        ("--trama-paragraph-gap", "0.8rem"),
+        ("--trama-bg", "#f2f6ee"),
+        ("--trama-fg", "#1c3320"),
+        ("--trama-link", "#0f5a2a"),
+    ],
+    dark: &[
+        ("--trama-bg", "#0b1a10"),
+        ("--trama-fg", "#dcede2"),
+        ("--trama-link", "#93d99a"),
+    ],
+};
+
 /// A galeria de temas embutidos, na ordem em que o painel a
-/// lista. Neste ciclo, só o da casa; Maré e o terceiro tema
-/// entram aqui no ciclo B do #117.
-const GALLERY: &[Theme] = &[CASA];
+/// lista: da casa, Maré e Mata — a galeria inicial da fase 1
+/// (Decisão 6 do #108).
+const GALLERY: &[Theme] = &[CASA, MARE, MATA];
 
 /// A galeria de temas embutidos.
 pub fn gallery() -> &'static [Theme] {
