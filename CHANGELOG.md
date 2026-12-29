@@ -27,6 +27,21 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
   fora da galeria no formulário é 422 e nada se grava. Os
   temas Maré e o terceiro tema, com a inspeção visual
   completa, são o ciclo B do mesmo ticket.
+- Galeria de temas, ciclo B do #117 (SPEC-039): os temas
+  **Maré** (`mare`) e **Mata** (`mata`) entram na galeria, que
+  fecha a fase 1 com os três temas da Decisão 6 do #108. A
+  **Maré**, o tema da Blau: azuis profundos (fundo `#edf3f6`
+  na clara e `#081826` na escura) com acento quente no elo
+  (`#9c4400` na clara, `#ffb35c` na escura), serifa do sistema
+  (Georgia/Palatino), coluna de 40rem e entrelinha 1.75, pra
+  leitura longa e noturna. A **Mata**: os verdes da mata
+  (fundo `#f2f6ee`/`#0b1a10`, elo `#0f5a2a`/`#93d99a`), sans
+  do sistema, coluna larga de 44rem e entrelinha 1.65.
+  Contraste AA medido na SPEC-039 e recomputado dos hex nos
+  testes (texto, elo e a mistura da sindicação a 75%, nas
+  duas variantes); o HTML segue idêntico entre os três temas
+  fora o `<style>` (R1) e a escolha continua gravada por
+  tenant no painel.
 - Card social do projeto em `assets/banner.png` (#79): o banner
   novo da Banca (1200×630, modelo GOST §9.3 — só nome + tagline,
   sem badges nem URLs impressas) gravado byte-idêntico ao original

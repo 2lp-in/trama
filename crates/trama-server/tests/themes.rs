@@ -426,6 +426,59 @@ fn make_tenant(root: &std::path::Path, domain: &str, extra_toml: &str) {
     drop(store);
 }
 
+#[tokio::test]
+async fn painel_oferece_mare_e_mata_e_a_escolha_renderiza_a_pele() {
+    // Ciclo B do #117: a galeria do painel lista os três temas
+    // da fase 1, e escolher a Maré veste a home pública do
+    // tenant com a folha dela (SPEC-039).
+    let store = store_with_password("lumen", "lumen.pink");
+    let probe = store.clone();
+    let addr = serve_single(store).await;
+    let cookie = login(addr, "lumen.pink").await;
+
+    let (page, csrf) = theme_page(addr, "lumen.pink", &cookie).await;
+    for nome in ["Da casa", "Maré", "Mata"] {
+        assert!(
+            page.body.contains(nome),
+            "galeria sem {nome}: {}",
+            page.body
+        );
+    }
+    // As amostras trazem as cores dos temas novos nas variantes.
+    assert!(page.body.contains("background: #081826"), "{}", page.body);
+    assert!(page.body.contains("background: #0b1a10"), "{}", page.body);
+
+    let result = request(
+        addr,
+        "lumen.pink",
+        "POST",
+        "/admin/theme",
+        Some(&cookie),
+        Some(&form_body(&[("csrf", &csrf), ("theme", "mare")])),
+    )
+    .await;
+    assert_eq!(result.status, 303, "{}", result.body);
+    assert_eq!(
+        probe.tenant_setting("theme").unwrap(),
+        Some("mare".to_string())
+    );
+
+    // O rádio vigente passa a ser o da Maré, e a home pública
+    // sai com a folha dela: coluna de 40rem, azul abissal na
+    // variante escura e a serifa da leitura longa.
+    let (page, _) = theme_page(addr, "lumen.pink", &cookie).await;
+    assert!(
+        page.body.contains("value=\"mare\" checked"),
+        "{}",
+        page.body
+    );
+    let home = request(addr, "lumen.pink", "GET", "/", None, None).await;
+    assert_eq!(home.status, 200, "{}", home.body);
+    assert!(home.body.contains("--trama-width: 40rem"), "{}", home.body);
+    assert!(home.body.contains("#081826"), "{}", home.body);
+    assert!(home.body.contains("Georgia"), "{}", home.body);
+}
+
 #[test]
 fn tenant_toml_aceita_theme_da_galeria_e_recusa_desconhecido() {
     let root = temp_root("toml-tema");

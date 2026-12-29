@@ -6,7 +6,9 @@ SPEC cobre o **ciclo A**: o mecanismo de temas, o tema **da
 casa** como primeiro tema registrado e a escolha da operadora
 no painel, gravada por tenant. O **ciclo B** (tema Maré,
 terceiro tema e a inspeção visual completa nos 3 temas) é
-encargo separado sobre este mecanismo, sem mudança de contrato.
+encargo separado sobre este mecanismo, sem mudança de
+contrato — os dois temas dele estão na seção "Os temas do
+ciclo B" abaixo.
 
 ## Contexto
 
@@ -66,6 +68,54 @@ embutidos, escolhidos pela operadora por tenant.
 - Foco visível entra na folha estrutural (`:focus-visible`),
   requisito R2 adotado no #108: vale para todos os temas,
   porque mora na estrutura, não na pele.
+
+### Os temas do ciclo B: Maré e Mata
+
+O ciclo B completa a galeria inicial (Decisão 6 do #108) sem
+mudar contrato nenhum desta SPEC: tema novo é entrada nova no
+registro, com as mesmas variáveis e a mesma folha estrutural.
+A galeria passa a listar, nesta ordem: **da casa**, **Maré**,
+**Mata**.
+
+**Maré** (`id = "mare"`) — o tema da Blau: azuis profundos com
+um acento quente, pensado pra leitura longa e noturna. A cor
+de link é o acento (âmbar queimado na clara, âmbar quente na
+escura); a pilha de fontes é a serifa do sistema (Georgia,
+Palatino e a genérica `serif` — fonte do sistema, nenhuma
+hospedada e nenhuma chamada externa, na Decisão 5), coluna de
+40rem e entrelinha 1.75, a mais folgada da galeria, pro olho
+descansar na leitura longa. Clara: fundo `#edf3f6` (azul
+pálido de maré cheia), texto `#0e2a3f` (marinho profundo),
+link `#9c4400`. Escura: fundo `#081826` (azul abissal), texto
+`#d9e8f2` (espuma pálida), link `#ffb35c`.
+
+**Mata** (`id = "mata"`) — o terceiro tema, de concepção da
+Blau neste ciclo: os verdes da mata, o contraponto quente e
+terroso dos azuis da Maré. Pilha sans do sistema (a mesma
+família da casa), coluna de 44rem e entrelinha 1.65. Clara:
+fundo `#f2f6ee` (folha pálida), texto `#1c3320` (verde
+profundo), link `#0f5a2a`. Escura: fundo `#0b1a10` (mata
+noturna), texto `#dcede2`, link `#93d99a`.
+
+**Acessibilidade medida (R2 do #108).** O contraste dos dois
+temas foi calculado pela fórmula WCAG 2.x sobre as variáveis
+registradas, nas duas variantes, incluindo o rodapé de
+sindicação (`.syndication`: texto a 75% de opacidade sobre o
+fundo, em 0.875em — a mistura também precisa passar de 4.5):
+
+| tema/variante | texto/fundo | link/fundo | sindicação/fundo |
+|---|---|---|---|
+| Maré clara | 13.19 | 5.79 | 6.23 |
+| Maré escura | 14.35 | 10.14 | 8.45 |
+| Mata clara | 12.43 | 7.63 | 5.80 |
+| Mata escura | 14.75 | 10.80 | 8.66 |
+
+Tudo acima do AA (4.5) com margem. A suíte do adapter
+recomputa estas razões a partir das variáveis do registro e
+falha abaixo de 4.5: o aceite do R2 é teste, não promessa. (A
+variante clara da casa usa as cores de sistema do navegador —
+`Canvas`/`CanvasText`/`LinkText` — e não entra na conta; é o
+comportamento herdado da SPEC-029.)
 
 ### Escolha por tenant (Decisão 3 do #108)
 
