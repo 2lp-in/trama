@@ -252,7 +252,14 @@ fn reacoes_sao_u_comment_h_cite_com_escape_e_contadores() {
     assert!(!html.contains("onclick"), "{html}");
     assert!(!html.contains("javascript:"), "{html}");
     // Só um h-entry na página: o da própria entrada, nunca o da reação.
-    assert_eq!(html.matches("h-entry").count(), 1, "{html}");
+    // Conta o elemento, não a palavra: a folha estrutural cita a
+    // classe no seletor do separador de lista (#127) e o texto
+    // solto "h-entry" contaria a folha junto.
+    assert_eq!(
+        html.matches("<article class=\"h-entry\">").count(),
+        1,
+        "{html}"
+    );
 }
 
 #[test]

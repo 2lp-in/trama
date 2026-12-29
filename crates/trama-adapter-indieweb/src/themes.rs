@@ -52,13 +52,18 @@ impl Theme {
 /// Folha estrutural única (SPEC-039): layout e componentes,
 /// iguais para todos os temas — só lê variáveis. Foco visível
 /// mora aqui (R2): tema nenhum o desfaz, porque tema é só o
-/// bloco de variáveis acima.
+/// bloco de variáveis acima. A separação entre entradas da
+/// lista (`h-feed`, ticket #127) também mora aqui: a regra do
+/// irmão adjacente lê `--trama-separator` do tema, com
+/// fallback pra cor do texto — tema sem a variável ainda
+/// separa, porque a fronteira é estrutura, não pele.
 const STRUCTURAL_CSS: &str = "\
 body { font-family: var(--trama-font); background: var(--trama-bg); \
 color: var(--trama-fg); max-width: var(--trama-width); margin: 0 auto; \
 padding: var(--trama-padding); line-height: var(--trama-line-height); }
 img { max-width: 100%; height: auto; }
 article, section { margin-block: var(--trama-block-gap); }
+.h-feed .h-entry + .h-entry { border-top: var(--trama-separator, 1px solid var(--trama-fg)); padding-top: var(--trama-block-gap); }
 p { margin-block: var(--trama-paragraph-gap); }
 .syndication { font-size: 0.875em; opacity: 0.75; }
 a { color: var(--trama-link); }
@@ -89,11 +94,13 @@ const CASA: Theme = Theme {
         ("--trama-bg", "Canvas"),
         ("--trama-fg", "CanvasText"),
         ("--trama-link", "LinkText"),
+        ("--trama-separator", "1px solid #9aa3ad"),
     ],
     dark: &[
         ("--trama-bg", "#16181d"),
         ("--trama-fg", "#e8e8e8"),
         ("--trama-link", "#8ab4f8"),
+        ("--trama-separator", "1px solid #4a505c"),
     ],
 };
 
@@ -122,11 +129,13 @@ const MARE: Theme = Theme {
         ("--trama-bg", "#edf3f6"),
         ("--trama-fg", "#0e2a3f"),
         ("--trama-link", "#9c4400"),
+        ("--trama-separator", "1px solid #7fa6ba"),
     ],
     dark: &[
         ("--trama-bg", "#081826"),
         ("--trama-fg", "#d9e8f2"),
         ("--trama-link", "#ffb35c"),
+        ("--trama-separator", "1px solid #2e5a7a"),
     ],
 };
 
@@ -152,11 +161,13 @@ const MATA: Theme = Theme {
         ("--trama-bg", "#f2f6ee"),
         ("--trama-fg", "#1c3320"),
         ("--trama-link", "#0f5a2a"),
+        ("--trama-separator", "1px solid #7aa982"),
     ],
     dark: &[
         ("--trama-bg", "#0b1a10"),
         ("--trama-fg", "#dcede2"),
         ("--trama-link", "#93d99a"),
+        ("--trama-separator", "1px solid #356b45"),
     ],
 };
 
