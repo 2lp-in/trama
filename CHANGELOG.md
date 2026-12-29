@@ -394,6 +394,15 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
 
 ### Corrigido
 
+- Cabeçalho com o nome duplicado (#123, SPEC-004 §6.1): o
+  h-card do topo emitia `p-name` e `p-nickname` sempre, e
+  quando o apelido era o nome a menos da caixa (Blau/blau,
+  Lumen/lumen) a leitura era "Blau Blau". O `p-nickname` agora
+  só entra no markup quando o apelido difere do nome exibido
+  (comparação aparada e sem distinguir caixa); sem nome de
+  exibição, ele nunca é emitido. Vale pra home e pras páginas
+  de entrada dos dois tenants; o mf2 segue válido, com
+  `p-name` sempre presente.
 - Rótulo dos links de sindicação IndieWeb (#85, SPEC-030):
   cópias declaradas via Micropub nascem com protocolo
   `indie_web` e renderizavam todas com o rótulo "IndieWeb"
