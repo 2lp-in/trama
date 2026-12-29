@@ -502,6 +502,135 @@ fn home_lista_omite_contador_quando_sem_reacoes() {
 }
 
 #[test]
+fn reacoes_agrupadas_por_tipo_em_details_com_contadores() {
+    // #124 / aceite: a nota do Nemo (13 curtidas + 2 respostas +
+    // 1 repost) abre enxuta — um <details> por tipo com reação,
+    // summary com o contador do tipo, na ordem do resumo.
+    let nemo = entry(EntryType::Photo, "nemo");
+    let mut reactions: Vec<UniversalReaction> = (0..13)
+        .map(|i| reacao(&nemo.id, ReactionType::Like, i))
+        .collect();
+    reactions.extend((100..102).map(|i| reacao(&nemo.id, ReactionType::Reply, i)));
+    reactions.push(reacao(&nemo.id, ReactionType::Repost, 200));
+    let html = render_entry_page(&profile(), &nemo, &[], &reactions, &JoajuRenderer).unwrap();
+
+    // Linha de resumo do topo permanece e bate com os summaries.
+    assert!(
+        html.contains(
+            "13 curtidas · 2 respostas · 1 reposts · 0 citações · 0 bookmarks · 0 menções · 0 rsvps"
+        ),
+        "{html}"
+    );
+    // Um details por tipo presente; tipos vazios não ganham grupo.
+    assert_eq!(html.matches("<details").count(), 3, "{html}");
+    assert_eq!(html.matches("</details>").count(), 3, "{html}");
+    assert!(
+        html.contains("<details class=\"reactions-group\" data-reaction-type=\"like\">"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<details class=\"reactions-group\" data-reaction-type=\"reply\" open>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<details class=\"reactions-group\" data-reaction-type=\"repost\">"),
+        "{html}"
+    );
+    for vazio in ["quote", "bookmark", "mention", "rsvp"] {
+        assert!(
+            !html.contains(&format!("data-reaction-type=\"{vazio}\"")),
+            "tipo sem reacao nao pode ganhar grupo vazio ({vazio}): {html}"
+        );
+    }
+    // Summary de cada grupo carrega o contador do tipo.
+    assert!(html.contains("<summary>13 curtidas</summary>"), "{html}");
+    assert!(html.contains("<summary>2 respostas</summary>"), "{html}");
+    assert!(html.contains("<summary>1 reposts</summary>"), "{html}");
+    // Ordem canônica do resumo: curtidas, respostas, reposts.
+    let pos_like = html.find("data-reaction-type=\"like\"").unwrap();
+    let pos_reply = html.find("data-reaction-type=\"reply\"").unwrap();
+    let pos_repost = html.find("data-reaction-type=\"repost\"").unwrap();
+    assert!(pos_like < pos_reply && pos_reply < pos_repost, "{html}");
+    // Cada grupo tem a sua lista; nada de lista corrida única.
+    assert_eq!(html.matches("<ul class=\"reactions\">").count(), 3, "{html}");
+    // mf2 intacto dentro dos grupos: 16 reações, um só h-entry.
+    assert_eq!(html.matches("u-comment h-cite").count(), 16, "{html}");
+    assert_eq!(html.matches("h-entry").count(), 1, "{html}");
+    // Sem JavaScript.
+    assert!(!html.contains("<script"), "{html}");
+}
+
+#[test]
+fn reacoes_respostas_nascem_abertas_e_demais_fechados() {
+    // #124: só respostas/comentários nascem abertos; curtidas e
+    // demais tipos nascem fechados (sem o atributo open).
+    let nota = entry(EntryType::Note, "ola");
+    let reactions = vec![
+        reacao(&nota.id, ReactionType::Like, 1),
+        reacao(&nota.id, ReactionType::Reply, 2),
+        reacao(&nota.id, ReactionType::Bookmark, 3),
+    ];
+    let html = render_entry_page(&profile(), &nota, &[], &reactions, &JoajuRenderer).unwrap();
+    assert!(
+        html.contains("<details class=\"reactions-group\" data-reaction-type=\"reply\" open>"),
+        "respostas devem nascer abertas: {html}"
+    );
+    assert!(
+        html.contains("<details class=\"reactions-group\" data-reaction-type=\"like\">"),
+        "curtidas devem nascer fechadas: {html}"
+    );
+    assert!(
+        html.contains("<details class=\"reactions-group\" data-reaction-type=\"bookmark\">"),
+        "bookmarks devem nascer fechados: {html}"
+    );
+    // Exatamente um grupo aberto na página.
+    assert_eq!(html.matches(" open>").count(), 1, "{html}");
+}
+
+#[test]
+fn reacoes_mf2_fica_dentro_do_grupo_do_seu_tipo() {
+    // #124: agrupar não mistura os tipos — cada u-comment h-cite
+    // mora no <details> do seu tipo, na ordem de chegada.
+    let nota = entry(EntryType::Note, "ola");
+    let mut like = reacao(&nota.id, ReactionType::Like, 1);
+    like.actor.name = Some("Curtiu Um".into());
+    let mut reply = reacao(&nota.id, ReactionType::Reply, 2);
+    reply.actor.name = Some("Respondeu Um".into());
+    reply.content_html = Some("<p>Adorei!</p>".into());
+    let html = render_entry_page(&profile(), &nota, &[], &[like, reply], &JoajuRenderer).unwrap();
+
+    let grupo_like = html.find("data-reaction-type=\"like\"").unwrap();
+    let grupo_reply = html.find("data-reaction-type=\"reply\"").unwrap();
+    let nome_like = html.find("Curtiu Um").unwrap();
+    let nome_reply = html.find("Respondeu Um").unwrap();
+    assert!(grupo_like < nome_like && nome_like < grupo_reply, "{html}");
+    assert!(nome_reply > grupo_reply, "{html}");
+    // O conteúdo da resposta segue sanitizado dentro do grupo.
+    assert!(html.contains("Adorei!"), "{html}");
+    // Cada grupo fecha antes do próximo abrir / a seção fecha por último.
+    assert_eq!(html.matches("u-comment h-cite").count(), 2, "{html}");
+}
+
+#[test]
+fn reacoes_vazias_sem_details_e_so_um_tipo_um_grupo() {
+    // Sem reações: bloco como hoje, linha zerada e nenhum grupo.
+    let nota = entry(EntryType::Note, "ola");
+    let html = render_entry_page(&profile(), &nota, &[], &[], &JoajuRenderer).unwrap();
+    assert!(html.contains("0 curtidas"), "{html}");
+    assert!(!html.contains("<details"), "{html}");
+    assert!(!html.contains("<summary>"), "{html}");
+
+    // Um tipo só: um grupo só, fechado, com o seu contador.
+    let reactions: Vec<UniversalReaction> = (0..3)
+        .map(|i| reacao(&nota.id, ReactionType::Like, i))
+        .collect();
+    let html = render_entry_page(&profile(), &nota, &[], &reactions, &JoajuRenderer).unwrap();
+    assert_eq!(html.matches("<details").count(), 1, "{html}");
+    assert!(html.contains("<summary>3 curtidas</summary>"), "{html}");
+    assert_eq!(html.matches("u-comment h-cite").count(), 3, "{html}");
+}
+
+#[test]
 fn home_lista_contador_por_entrada_sem_vazar_e_mf2_intacto() {
     let com = entry(EntryType::Note, "com");
     let sem = entry(EntryType::Note, "sem");
