@@ -90,6 +90,7 @@ fn page_shell(
     let authorization_endpoint = escape_attr(&crate::indieauth::authorization_endpoint_url(base));
     let token_endpoint = escape_attr(&crate::indieauth::token_endpoint_url(base));
     let micropub_endpoint = escape_attr(&crate::micropub::micropub_url(base));
+    let footer = render_page_footer(profile);
     format!(
         "<!DOCTYPE html>\n<html lang=\"pt-BR\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
@@ -101,9 +102,32 @@ fn page_shell(
          <link rel=\"token_endpoint\" href=\"{token_endpoint}\">\n\
          <link rel=\"micropub\" href=\"{micropub_endpoint}\">\n\
          <style>\n{theme_css}</style>\n\
-         </head>\n<body>\n{body}</body>\n</html>\n",
+         </head>\n<body>\n{body}{footer}</body>\n</html>\n",
         escape_text(title),
         theme_css = theme.css()
+    )
+}
+
+/// Rodapé de página (SPEC-004 §6.2, #126): fecha toda página
+/// pública montada no `page_shell`. É filho direto de `<body>`,
+/// depois do `</main>` — por isso é o landmark `contentinfo` da
+/// página, distinto do `<footer>` interno de cada `h-entry`
+/// (dentro do `<article>`, escopo daquela entrada). Conteúdo do
+/// tenant da página: nome e handle da operadora, links pros
+/// feeds (os mesmos destinos do `rel="alternate"` do `<head>`)
+/// e a linha de colofão. Sem classe mf2: não é h-card nem h-entry.
+fn render_page_footer(profile: &OperatorProfile) -> String {
+    let base = profile.base_url.trim_end_matches('/');
+    format!(
+        "<footer class=\"page-footer\">\n\
+         <p class=\"page-footer-operator\"><a href=\"{}\">{}</a> <span>@{}</span></p>\n\
+         <nav class=\"page-footer-feeds\"><a href=\"{base}/feed.xml\">Atom</a> · \
+         <a href=\"{base}/feed.json\">JSON Feed</a></nav>\n\
+         <p class=\"colophon\">Publicado com Trama</p>\n\
+         </footer>\n",
+        escape_attr(&profile.home_url()),
+        escape_text(profile.name()),
+        escape_text(&profile.handle),
     )
 }
 

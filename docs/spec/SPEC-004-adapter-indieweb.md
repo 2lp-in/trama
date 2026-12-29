@@ -142,6 +142,37 @@ seus registros de sindicação. As variantes novas da renderização são
 `render_home_with_theme` seguem como atalhos sem reações (lista
 vazia por entrada), preservando os chamadores existentes.
 
+## 6.3. Rodapé de página — colofão (ticket #126, 2026-12-29)
+
+Toda página pública fecha com um rodapé de página, emitido pelo
+`page_shell` — a estrutura compartilhada da home, das páginas de
+entrada e de qualquer página futura montada no shell (arquivo
+incluído). O rodapé é um `<footer class="page-footer">` filho direto
+de `<body>`, depois do `</main>`: por estar fora de qualquer
+`<article>`/`<section>`, ele é o landmark `contentinfo` da página.
+Ele se distingue dos rodapés internos de entrada — `<footer>` sem
+classe dentro de cada `<article class="h-entry">`, com
+`dt-published`/`p-author` daquela entrada — que são escopo do artigo
+e nunca viram `contentinfo`. Há exatamente um rodapé de página por
+página, mesmo com várias entradas na home.
+
+Conteúdo, sempre do tenant da página (do `OperatorProfile`):
+
+- identidade da operadora: o nome exibido (a mesma regra do §6.1 —
+  `display_name` ou, na falta, o handle) ligando para a home do
+  tenant, seguido do handle como `@<handle>`;
+- links pros feeds do tenant: `{base}/feed.xml` (Atom) e
+  `{base}/feed.json` (JSON Feed), os mesmos destinos que o `<head>`
+  anuncia com `rel="alternate"`;
+- a linha de colofão: `Publicado com Trama`.
+
+O rodapé não é `h-card` nem `h-entry`: nenhuma classe mf2 nova, e o
+mf2 existente (h-card do cabeçalho, h-feed/h-entry do miolo) não
+muda. A pele vem das variáveis do tema: a folha estrutural
+compartilhada ganha a regra `.page-footer`, que só lê
+`var(--trama-*)` (espaçamento de bloco e a cor do elo), igual para
+todos os temas — tema nenhum emite HTML.
+
 ## 6. Estado de implementação (ticket #7, 2026-12-13)
 
 Webmention entrada e saída implementados. Divergências conscientes desta

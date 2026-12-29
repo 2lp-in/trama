@@ -520,3 +520,91 @@ fn home_lista_contador_por_entrada_sem_vazar_e_mf2_intacto() {
     assert!(!html.contains("u-comment"), "{html}");
     assert!(!html.contains("h-cite"), "{html}");
 }
+
+#[test]
+fn paginas_terminam_com_rodape_de_pagina_contentinfo() {
+    // #126: home e nota fecham com um único rodapé de página:
+    // <footer class="page-footer"> filho de body, depois do
+    // </main> — o landmark contentinfo, distinto do <footer>
+    // interno de cada h-entry.
+    let home = render_home(
+        &profile(),
+        &[
+            (entry(EntryType::Note, "ola"), vec![]),
+            (entry(EntryType::Note, "dois"), vec![]),
+        ],
+        &JoajuRenderer,
+    );
+    let pagina = render_entry_page(
+        &profile(),
+        &entry(EntryType::Note, "ola"),
+        &[],
+        &[],
+        &JoajuRenderer,
+    )
+    .unwrap();
+    for (nome, html) in [("home", &home), ("nota", &pagina)] {
+        assert_eq!(
+            html.matches("<footer class=\"page-footer\">").count(),
+            1,
+            "{nome}: exatamente um rodapé de página: {html}"
+        );
+        let rodape = html.find("<footer class=\"page-footer\">").unwrap();
+        let fim_main = html.rfind("</main>").unwrap();
+        let fim_body = html.rfind("</body>").unwrap();
+        assert!(
+            fim_main < rodape && rodape < fim_body,
+            "{nome}: rodapé de página depois do </main> e antes do </body>: {html}"
+        );
+        // Identidade da operadora do tenant: nome e handle.
+        assert!(html[rodape..].contains(">Lumen</a>"), "{nome}: {html}");
+        assert!(html[rodape..].contains("@lumen"), "{nome}: {html}");
+        // Links pros feeds do tenant.
+        assert!(
+            html[rodape..].contains("href=\"https://lumen.pink/feed.xml\""),
+            "{nome}: link Atom no rodapé: {html}"
+        );
+        assert!(
+            html[rodape..].contains("href=\"https://lumen.pink/feed.json\""),
+            "{nome}: link JSON Feed no rodapé: {html}"
+        );
+        // Colofão.
+        assert!(
+            html[rodape..].contains("Publicado com Trama"),
+            "{nome}: colofão no rodapé: {html}"
+        );
+    }
+    // Na home com 2 entradas há 2 footers internos de entrada
+    // (<footer> puro, dentro do article) além do de página.
+    assert_eq!(home.matches("<footer>").count(), 2, "{home}");
+}
+
+#[test]
+fn rodape_de_pagina_traz_o_conteudo_do_tenant_da_pagina() {
+    // #126: o conteúdo do rodapé é do tenant da página — nome,
+    // handle e feeds da Blau na página da Blau, nada da Lumen.
+    let blau = OperatorProfile {
+        handle: "blau".into(),
+        display_name: Some("Blau".into()),
+        summary: None,
+        avatar_url: None,
+        base_url: "https://blau.2lp.in".into(),
+        rel_me: vec![],
+    };
+    let home = render_home(&blau, &[], &JoajuRenderer);
+    let rodape = home.find("<footer class=\"page-footer\">").unwrap();
+    let trecho = &home[rodape..];
+    assert!(trecho.contains(">Blau</a>"), "{home}");
+    assert!(trecho.contains("@blau"), "{home}");
+    assert!(
+        trecho.contains("href=\"https://blau.2lp.in/feed.xml\""),
+        "{home}"
+    );
+    assert!(
+        trecho.contains("href=\"https://blau.2lp.in/feed.json\""),
+        "{home}"
+    );
+    assert!(trecho.contains("Publicado com Trama"), "{home}");
+    assert!(!trecho.contains("lumen.pink"), "{home}");
+    assert!(!trecho.contains("@lumen"), "{home}");
+}

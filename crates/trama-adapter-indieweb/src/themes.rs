@@ -66,6 +66,9 @@ article, section { margin-block: var(--trama-block-gap); }
 .h-feed .h-entry + .h-entry { border-top: var(--trama-separator, 1px solid var(--trama-fg)); padding-top: var(--trama-block-gap); }
 p { margin-block: var(--trama-paragraph-gap); }
 .syndication { font-size: 0.875em; opacity: 0.75; }
+.page-footer { margin-block: var(--trama-block-gap); border-top: 1px solid \
+color-mix(in srgb, var(--trama-fg) 40%, transparent); \
+padding-top: var(--trama-paragraph-gap); font-size: 0.875em; }
 a { color: var(--trama-link); }
 :focus-visible { outline: 2px solid var(--trama-link); outline-offset: 2px; }
 ";
