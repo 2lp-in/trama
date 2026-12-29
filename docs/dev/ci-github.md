@@ -8,7 +8,8 @@ estancada do tulipa-infra#220) e `.forgejo/workflows/` foi removido.
 ## Jobs
 
 - **checks** — o portão de merge. Roda na imagem hermética
-  `ghcr.io/lumenpink/gost-ci-rust`: `cccp hook --install`,
+  `ghcr.io/${{ github.repository_owner }}/gost-ci-rust:latest`,
+  derivada do contexto do repo (nunca hardcoded): `cccp hook --install`,
   `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
   `cargo test --workspace` e, em **modo relatório** (não bloqueia),
   `cccp check --strict`. Merge só com fmt/clippy/testes verdes lidos
@@ -29,7 +30,10 @@ estancada do tulipa-infra#220) e `.forgejo/workflows/` foi removido.
 
 ## Desacoplamento
 
-Nenhum endereço da fábrica hardcoded no workflow. O job `image` só
+Nenhum endereço da fábrica hardcoded no workflow — inclusive a
+imagem base dos checks, que deriva de `github.repository_owner`
+(#118; antes apontava pra conta pessoal `ghcr.io/lumenpink`, caminho
+aposentado na migração pra org). O job `image` só
 roda com a variável de repo `IMAGE_PUBLISH=true`; sem a variável ele é
 pulado como verde — um clone fora da fábrica roda a esteira inteira
 verde. A ativação do publish acompanha a fiação da entrega no
