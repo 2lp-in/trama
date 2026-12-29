@@ -76,27 +76,12 @@ pub fn is_listable(entry: &UniversalEntry) -> bool {
     entry.visibility == Visibility::Public
 }
 
-/// Folha de estilo padrão mínima (SPEC-029, #86): embutida em
-/// toda página do shell, sem nenhum recurso externo. Vale pra
-/// todos os tenants; muda com o binário.
-const DEFAULT_CSS: &str = "\
-body { font-family: system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif; \
-max-width: 42rem; margin: 0 auto; padding: 1rem; line-height: 1.6; }
-img { max-width: 100%; height: auto; }
-article, section { margin-block: 1.5rem; }
-p { margin-block: 0.75rem; }
-.syndication { font-size: 0.875em; opacity: 0.75; }
-@media (prefers-color-scheme: dark) {
-  body { background: #16181d; color: #e8e8e8; }
-  a { color: #8ab4f8; }
-}
-";
-
 fn page_shell(
     profile: &OperatorProfile,
     title: &str,
     canonical: Option<&str>,
     body: &str,
+    theme: &crate::themes::Theme,
 ) -> String {
     let canonical_tag = canonical
         .map(|url| format!("<link rel=\"canonical\" href=\"{}\">\n", escape_attr(url)))
@@ -115,9 +100,10 @@ fn page_shell(
          <link rel=\"authorization_endpoint\" href=\"{authorization_endpoint}\">\n\
          <link rel=\"token_endpoint\" href=\"{token_endpoint}\">\n\
          <link rel=\"micropub\" href=\"{micropub_endpoint}\">\n\
-         <style>\n{DEFAULT_CSS}</style>\n\
+         <style>\n{theme_css}</style>\n\
          </head>\n<body>\n{body}</body>\n</html>\n",
-        escape_text(title)
+        escape_text(title),
+        theme_css = theme.css()
     )
 }
 
@@ -169,6 +155,18 @@ pub fn render_home(
     entries: &[(UniversalEntry, Vec<SyndicationRecord>)],
     renderer: &dyn MarkdownRenderer,
 ) -> String {
+    render_home_with_theme(profile, entries, renderer, crate::themes::default_theme())
+}
+
+/// Página raiz com o tema escolhido do tenant (SPEC-039): a
+/// estrutura é a de sempre; o tema só troca a folha de
+/// variáveis embutida no shell.
+pub fn render_home_with_theme(
+    profile: &OperatorProfile,
+    entries: &[(UniversalEntry, Vec<SyndicationRecord>)],
+    renderer: &dyn MarkdownRenderer,
+    theme: &crate::themes::Theme,
+) -> String {
     let mut body = String::new();
     body.push_str(&render_h_card(profile));
     body.push_str("<main class=\"h-feed\">\n");
@@ -182,7 +180,13 @@ pub fn render_home(
         ));
     }
     body.push_str("</main>\n");
-    page_shell(profile, profile.name(), Some(&profile.home_url()), &body)
+    page_shell(
+        profile,
+        profile.name(),
+        Some(&profile.home_url()),
+        &body,
+        theme,
+    )
 }
 
 /// Página da entrada, com bloco de reações. `None` quando a visibilidade
@@ -193,6 +197,25 @@ pub fn render_entry_page(
     syndications: &[SyndicationRecord],
     reactions: &[UniversalReaction],
     renderer: &dyn MarkdownRenderer,
+) -> Option<String> {
+    render_entry_page_with_theme(
+        profile,
+        entry,
+        syndications,
+        reactions,
+        renderer,
+        crate::themes::default_theme(),
+    )
+}
+
+/// Página da entrada com o tema escolhido do tenant (SPEC-039).
+pub fn render_entry_page_with_theme(
+    profile: &OperatorProfile,
+    entry: &UniversalEntry,
+    syndications: &[SyndicationRecord],
+    reactions: &[UniversalReaction],
+    renderer: &dyn MarkdownRenderer,
+    theme: &crate::themes::Theme,
 ) -> Option<String> {
     if !is_publicly_renderable(entry) {
         return None;
@@ -217,6 +240,7 @@ pub fn render_entry_page(
         &title,
         Some(&entry.canonical_url),
         &body,
+        theme,
     ))
 }
 

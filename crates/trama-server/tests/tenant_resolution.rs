@@ -127,6 +127,7 @@ async fn serve_condominio() -> (std::net::SocketAddr, String) {
                     SessionSigner::from_secret(vec![1u8; 32]).unwrap(),
                 )),
                 media: Some(media_alfa),
+                theme_seed: None,
             },
             TenantRuntime {
                 domain: BETA.into(),
@@ -136,6 +137,7 @@ async fn serve_condominio() -> (std::net::SocketAddr, String) {
                     SessionSigner::from_secret(vec![2u8; 32]).unwrap(),
                 )),
                 media: Some(media_beta),
+                theme_seed: None,
             },
         ],
         GuardedFetcher::new(),
@@ -507,6 +509,7 @@ async fn micropub_cria_no_tenant_do_host_e_token_nao_cruza() {
                 signer: None,
                 admin: None,
                 media: None,
+                theme_seed: None,
             },
             TenantRuntime {
                 domain: BETA.into(),
@@ -514,6 +517,7 @@ async fn micropub_cria_no_tenant_do_host_e_token_nao_cruza() {
                 signer: None,
                 admin: None,
                 media: None,
+                theme_seed: None,
             },
         ],
         GuardedFetcher::new(),

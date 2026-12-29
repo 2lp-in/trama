@@ -40,6 +40,11 @@ pub struct TenantConfig {
     pub display_name: Option<String>,
     /// Trava opcional: se presente, igual ao nome da pasta.
     pub domain: Option<String>,
+    /// Tema inicial do tenant (SPEC-039): um id da galeria de
+    /// temas embutidos. É só valor inicial — a escolha da
+    /// operadora no painel, gravada no banco do tenant, é a
+    /// palavra final (Decisão 3 do #108).
+    pub theme: Option<String>,
 }
 
 /// Um tenant descoberto: um domínio, sua pasta e sua
@@ -203,6 +208,13 @@ fn load_tenant(dir: &Path) -> Result<Tenant, TenantError> {
         return Err(invalid(
             "handle ausente ou vazio no tenant.toml".to_string(),
         ));
+    }
+    if let Some(theme) = &config.theme {
+        if trama_adapter_indieweb::theme_by_id(theme).is_none() {
+            return Err(invalid(format!(
+                "theme do tenant.toml ('{theme}') não é um tema da galeria"
+            )));
+        }
     }
     if let Some(declared) = &config.domain {
         if declared != &domain {

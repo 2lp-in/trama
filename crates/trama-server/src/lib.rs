@@ -132,7 +132,8 @@ use axum::Router;
 use serde::Deserialize;
 use trama_adapter_activitypub::{entry_object, is_publicly_fetchable};
 use trama_adapter_indieweb::{
-    atom_feed, json_feed, render_entry_page, render_home, JoajuRenderer, OperatorProfile,
+    atom_feed, json_feed, render_entry_page_with_theme, render_home_with_theme, JoajuRenderer,
+    OperatorProfile, Theme,
 };
 use trama_storage_sqlite::SqliteStore;
 
@@ -167,6 +168,10 @@ pub struct AppState {
     /// `trama-media` grava. Sem ele, `/media/*` é 404 e o upload do
     /// compositor responde erro — a face pública segue de pé.
     pub media: Option<trama_media::MediaStore>,
+    /// Valor inicial do tema (SPEC-039): o `theme` do
+    /// `tenant.toml`, quando há. A escolha gravada no banco do
+    /// tenant vence; sem nenhum dos dois, vale o tema da casa.
+    pub theme_seed: Option<String>,
 }
 
 /// Componentes de um tenant no modo condomínio (SPEC-021): os
@@ -184,6 +189,8 @@ pub struct TenantRuntime {
     pub admin: Option<AdminState>,
     /// A mídia do tenant (a pasta `media/` dele).
     pub media: Option<trama_media::MediaStore>,
+    /// O valor inicial de tema do `tenant.toml` do tenant.
+    pub theme_seed: Option<String>,
 }
 
 /// Registro dos tenants servidos pelo processo (SPEC-021): o mapa
@@ -380,6 +387,7 @@ pub fn router_with_tenants(
                     signer: runtime.signer,
                     admin: runtime.admin,
                     media: runtime.media,
+                    theme_seed: runtime.theme_seed,
                 },
             )
         })
@@ -402,6 +410,7 @@ fn router_full(
         signer,
         admin,
         media,
+        theme_seed: None,
     }))
 }
 
@@ -438,6 +447,10 @@ fn router_from_registry(registry: TenantRegistry) -> Router {
         .route(
             "/admin/reactions/{reaction_id}/approve",
             post(admin::reaction_approve),
+        )
+        .route(
+            "/admin/theme",
+            get(admin::theme_page).post(admin::theme_submit),
         )
         .route("/admin/health", get(admin::health_page))
         .route("/admin/queue/{id}/retry", post(admin::queue_retry))
@@ -554,6 +567,20 @@ pub fn spawn_ap_delivery(
     });
 }
 
+/// A chave da escolha de tema nas configurações do tenant
+/// (SPEC-039).
+pub(crate) const THEME_SETTING_KEY: &str = "theme";
+
+/// O tema vigente do tenant (SPEC-039): a escolha gravada no
+/// banco dele vence o valor inicial do `tenant.toml`; sem
+/// nenhum dos dois — ou com id fora da galeria — vale o tema
+/// da casa.
+pub(crate) fn tenant_theme(state: &AppState) -> &'static Theme {
+    let stored = state.store.tenant_setting(THEME_SETTING_KEY).ok().flatten();
+    let id = stored.as_deref().or(state.theme_seed.as_deref());
+    trama_adapter_indieweb::resolve_theme(id)
+}
+
 fn operator_profile(store: &SqliteStore) -> Option<OperatorProfile> {
     let profile = store.actor_profile().ok()??;
     // Contas vinculadas moram em extensions.rel_me quando existirem; o
@@ -668,7 +695,12 @@ async fn home(Extension(state): Extension<Arc<AppState>>) -> Response {
     );
     (
         [link_header],
-        Html(render_home(&profile, &entries, &JoajuRenderer)),
+        Html(render_home_with_theme(
+            &profile,
+            &entries,
+            &JoajuRenderer,
+            tenant_theme(&state),
+        )),
     )
         .into_response()
 }
@@ -726,7 +758,14 @@ async fn entry_page(
         })
         .unwrap_or_default();
     let syndications = state.store.syndications_of(&entry.id).unwrap_or_default();
-    match render_entry_page(&profile, &entry, &syndications, &reactions, &JoajuRenderer) {
+    match render_entry_page_with_theme(
+        &profile,
+        &entry,
+        &syndications,
+        &reactions,
+        &JoajuRenderer,
+        tenant_theme(&state),
+    ) {
         Some(html) => ([webmention_link_header(&profile)], Html(html)).into_response(),
         None => not_found().await,
     }

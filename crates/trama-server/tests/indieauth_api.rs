@@ -101,6 +101,7 @@ async fn serve(store: SqliteStore) -> std::net::SocketAddr {
         signer: None,
         admin: None,
         media: None,
+        theme_seed: None,
     });
     let app = Router::new()
         .route("/probe/posts", post(probe_posts))

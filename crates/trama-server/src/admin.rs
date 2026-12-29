@@ -133,6 +133,7 @@ pub(crate) fn nav() -> &'static str {
     "<nav><a href=\"/admin\">Painel</a><a href=\"/admin/compose\">Compor</a>\
      <a href=\"/admin/inbox\">Caixa de reações</a><a href=\"/admin/moderation\">Moderação</a>\
      <a href=\"/admin/health\">Saúde da federação</a>\
+     <a href=\"/admin/theme\">Tema</a>\
      <a href=\"/\">Site público</a></nav>"
 }
 
@@ -1416,6 +1417,141 @@ pub async fn reaction_approve(
         );
     }
     Redirect::to(&format!("/admin/inbox/{}", record.reaction.entry_id)).into_response()
+}
+
+// ---- Tema do site ---------------------------------------------------------
+
+/// Amostra de cor de uma variante do tema, pro painel: um
+/// retângulo com fundo/texto/link da variante, sem recurso
+/// externo nenhum — é o CSS do tema aplicado num trecho.
+fn theme_swatch(theme: &trama_adapter_indieweb::Theme, dark: bool, label: &str) -> String {
+    // Na variante escura, cor que o tema não redefine herda a da
+    // clara — como na folha, onde o bloco escuro só sobrescreve.
+    let var = |name: &str| {
+        theme
+            .variable(dark, name)
+            .or_else(|| theme.variable(false, name))
+            .unwrap_or_default()
+    };
+    format!(
+        "<span style=\"background: {}; color: {}; padding: 0.25rem 0.6rem; \
+         border: 1px solid #999; display: inline-block;\">{label} · \
+         <span style=\"color: {};\">link</span></span>",
+        esc(var("--trama-bg")),
+        esc(var("--trama-fg")),
+        esc(var("--trama-link")),
+    )
+}
+
+/// GET /admin/theme (SPEC-039): a galeria de temas embutidos,
+/// com o vigente marcado e a origem dele nomeada — escolha
+/// gravada, valor inicial do tenant.toml ou o padrão do Trama.
+pub async fn theme_page(
+    Extension(state): Extension<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Response {
+    let (admin, token) = match require_auth(&state, &headers) {
+        Ok(pair) => pair,
+        Err(response) => return response,
+    };
+    let stored = state
+        .store
+        .tenant_setting(crate::THEME_SETTING_KEY)
+        .ok()
+        .flatten();
+    let effective = crate::tenant_theme(&state);
+    let origem = if stored.is_some() {
+        "escolha gravada no painel"
+    } else if state.theme_seed.is_some() {
+        "valor inicial do tenant.toml"
+    } else {
+        "padrão do Trama"
+    };
+    let mut options = String::new();
+    for theme in trama_adapter_indieweb::gallery() {
+        let checked = if theme.id == effective.id {
+            " checked"
+        } else {
+            ""
+        };
+        options.push_str(&format!(
+            "<fieldset style=\"margin-top: 1rem;\"><legend>\
+             <label style=\"display: inline; margin-top: 0;\">\
+             <input type=\"radio\" name=\"theme\" value=\"{}\"{checked} style=\"width:auto\"> \
+             <strong>{}</strong></label></legend>\
+             <p>{}</p><p>{} {}</p></fieldset>",
+            esc(theme.id),
+            esc(theme.name),
+            esc(theme.description),
+            theme_swatch(theme, false, "clara"),
+            theme_swatch(theme, true, "escura"),
+        ));
+    }
+    let body = format!(
+        "{nav}<h1>Tema do site</h1>\
+         <p>Tema vigente: <strong>{nome}</strong> ({origem}).</p>\
+         <p>O tema é só a pele: cores, fonte e espaçamentos sobre a mesma \
+         estrutura de páginas. A variante clara ou escura é a de quem \
+         visita, pelo sistema dela.</p>\
+         <form method=\"post\" action=\"/admin/theme\">{csrf}{options}\
+         <button type=\"submit\">Salvar tema</button></form>",
+        nav = nav(),
+        nome = esc(effective.name),
+        csrf = csrf_input(&admin, &token),
+        options = options,
+    );
+    page("Tema do site", &body).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ThemeForm {
+    csrf: String,
+    #[serde(default)]
+    theme: String,
+}
+
+/// POST /admin/theme: grava a escolha no banco do tenant.
+/// Tema fora da galeria é 422 e nada se grava — a galeria é
+/// fechada e o formulário não inventa tema.
+pub async fn theme_submit(
+    Extension(state): Extension<Arc<AppState>>,
+    headers: HeaderMap,
+    Form(form): Form<ThemeForm>,
+) -> Response {
+    let (admin, token) = match require_auth(&state, &headers) {
+        Ok(pair) => pair,
+        Err(response) => return response,
+    };
+    if let Err(response) = check_csrf(&admin, &token, &form.csrf) {
+        return response;
+    }
+    let Some(theme) = trama_adapter_indieweb::theme_by_id(&form.theme) else {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            page(
+                "Tema desconhecido",
+                "<h1>Tema desconhecido</h1><p>Escolha um tema da galeria.</p>",
+            ),
+        )
+            .into_response();
+    };
+    if let Err(error) = state
+        .store
+        .set_tenant_setting(crate::THEME_SETTING_KEY, theme.id)
+    {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            page(
+                "Erro",
+                &format!(
+                    "<h1>Erro ao gravar o tema</h1><p>{}</p>",
+                    esc(&error.to_string())
+                ),
+            ),
+        )
+            .into_response();
+    }
+    Redirect::to("/admin/theme").into_response()
 }
 
 // ---- Saúde da federação ---------------------------------------------------

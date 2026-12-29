@@ -49,7 +49,21 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     MIGRATION_13,
     MIGRATION_14,
     MIGRATION_15,
+    MIGRATION_16,
 ];
+
+/// Configurações do tenant (ticket #117, SPEC-039): chave/valor
+/// do próprio tenant no banco dele — a primeira chave é `theme`,
+/// a escolha de tema da operadora no painel. É o molde das
+/// demais configurações que vivem no banco do tenant (perfil do
+/// actor, autenticação da operadora): um banco por tenant, então
+/// gravar aqui é gravar por tenant, sem vazar pro vizinho.
+const MIGRATION_16: &str = r#"
+CREATE TABLE tenant_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"#;
 
 /// Backfeed (ticket #77, SPEC-032): as reações de silo moram na
 /// mesma tabela, com o protocolo `backfeed:<silo>` — o CHECK

@@ -415,7 +415,7 @@ fn seguindo_registra_estados_e_remove() {
     // anda por upsert preservando a data do pedido, a listagem
     // filtra por estado e a remoção apaga.
     let store = SqliteStore::open_in_memory().unwrap();
-    assert_eq!(store.schema_version().unwrap(), 15);
+    assert_eq!(store.schema_version().unwrap(), 16);
     let mut relacao = ApFollowing {
         actor_uri: "https://mastodon.exemplo/users/maria".to_string(),
         inbox_url: "https://mastodon.exemplo/users/maria/inbox".to_string(),
@@ -466,7 +466,7 @@ fn post_remoto_dedup_por_id_tombstone_e_sem_ressurreicao() {
     // tombstone pelo Delete e replay sobre tombstone não
     // ressuscita.
     let store = SqliteStore::open_in_memory().unwrap();
-    assert_eq!(store.schema_version().unwrap(), 15);
+    assert_eq!(store.schema_version().unwrap(), 16);
     let mut post = RemotePost {
         id: "https://mastodon.exemplo/users/maria/statuses/1".to_string(),
         actor_uri: "https://mastodon.exemplo/users/maria".to_string(),
@@ -649,13 +649,13 @@ fn banco_em_arquivo_persiste_e_migra_uma_vez() {
 
     {
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 15);
+        assert_eq!(store.schema_version().unwrap(), 16);
         store.save_entry(&entrada("e1", "nota")).unwrap();
     }
     {
         // Reabrir não reaplica migração nem perde dado.
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 15);
+        assert_eq!(store.schema_version().unwrap(), 16);
         assert!(store.entry_by_id("e1").unwrap().is_some());
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -1111,11 +1111,14 @@ fn migracao_12_libera_copias_de_tombstones_legados() {
             .unwrap();
         conn.execute("DROP TABLE IF EXISTS ap_remote_posts", [])
             .unwrap();
+        // Nem a da migração 16 (#117): configurações do tenant.
+        conn.execute("DROP TABLE IF EXISTS tenant_settings", [])
+            .unwrap();
         conn.pragma_update(None, "user_version", 11).unwrap();
     }
     {
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 15);
+        assert_eq!(store.schema_version().unwrap(), 16);
         // Da apagada, só o registro de pipeline resta.
         assert_eq!(store.syndications_of("e1").unwrap(), vec![registro("e1")]);
         // A viva não foi tocada.
@@ -1168,7 +1171,8 @@ fn migracao_13_libera_o_evento_password_reset() {
             ALTER TABLE identity_events_old RENAME TO identity_events;
             DELETE FROM schema_migrations WHERE version >= 13;
             DROP TABLE IF EXISTS ap_following;
-            DROP TABLE IF EXISTS ap_remote_posts;",
+            DROP TABLE IF EXISTS ap_remote_posts;
+            DROP TABLE IF EXISTS tenant_settings;",
         )
         .unwrap();
         conn.pragma_update(None, "user_version", 12).unwrap();
@@ -1183,7 +1187,7 @@ fn migracao_13_libera_o_evento_password_reset() {
     }
     {
         let store = SqliteStore::open(&path).unwrap();
-        assert_eq!(store.schema_version().unwrap(), 15);
+        assert_eq!(store.schema_version().unwrap(), 16);
         // Os eventos antigos sobrevivem à recriação da tabela.
         let kinds: Vec<String> = store
             .identity_events()
@@ -1209,4 +1213,30 @@ fn migracao_13_libera_o_evento_password_reset() {
         assert_eq!(kinds[2], "password_reset");
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn configuracao_do_tenant_grava_le_e_sobrescreve_por_chave() {
+    // SPEC-039 (#117): a escolha de tema da operadora mora no
+    // banco do próprio tenant (tenant_settings), como as demais
+    // configurações do tenant — chave/valor, leitura ausente é
+    // None, sobrescrita vale a última.
+    let store = SqliteStore::open_in_memory().unwrap();
+    assert_eq!(store.tenant_setting("theme").unwrap(), None);
+    store.set_tenant_setting("theme", "casa").unwrap();
+    assert_eq!(
+        store.tenant_setting("theme").unwrap(),
+        Some("casa".to_string())
+    );
+    store.set_tenant_setting("theme", "mare").unwrap();
+    assert_eq!(
+        store.tenant_setting("theme").unwrap(),
+        Some("mare".to_string())
+    );
+    // Chave vizinha não se mistura com a do tema.
+    assert_eq!(store.tenant_setting("outra").unwrap(), None);
+
+    // Outro banco, outra casa: nada vaza entre tenants.
+    let vizinha = SqliteStore::open_in_memory().unwrap();
+    assert_eq!(vizinha.tenant_setting("theme").unwrap(), None);
 }

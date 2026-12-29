@@ -381,6 +381,7 @@ async fn serve_tenants(
             signer,
             admin: session.map(AdminState::new),
             media: Some(tenant.media_store()),
+            theme_seed: tenant.config().theme.clone(),
         });
     }
     // Laço periódico das filas (#53): um ciclo itera os tenants

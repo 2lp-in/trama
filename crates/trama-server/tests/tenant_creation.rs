@@ -90,6 +90,7 @@ async fn serve_root(root: &std::path::Path) -> std::net::SocketAddr {
             signer: None,
             admin: Some(AdminState::new(session)),
             media: Some(tenant.media_store()),
+            theme_seed: None,
         });
     }
     let app = router_with_tenants(runtimes, GuardedFetcher::new(), false);
