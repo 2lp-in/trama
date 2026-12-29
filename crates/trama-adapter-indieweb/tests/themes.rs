@@ -164,3 +164,18 @@ fn renderizar_sem_tema_declarado_e_renderizar_o_da_casa() {
     let casa = render_home_with_theme(&profile(), &entradas, &JoajuRenderer, default_theme());
     assert_eq!(padrao, casa);
 }
+
+#[test]
+fn variavel_do_tema_le_a_variante_pedida_e_so_ela() {
+    // Theme::variable é a leitura que o painel usa pras
+    // amostras de cor: variante clara e escura são conjuntos
+    // distintos, e variável fora do conjunto é None.
+    let casa = default_theme();
+    assert_eq!(casa.variable(false, "--trama-bg"), Some("Canvas"));
+    assert_eq!(casa.variable(true, "--trama-bg"), Some("#16181d"));
+    assert_eq!(casa.variable(false, "--trama-width"), Some("42rem"));
+    // A escura não redefine largura: quem lê a escura não a acha
+    // lá (a herança pra clara é de quem consome, como no painel).
+    assert_eq!(casa.variable(true, "--trama-width"), None);
+    assert_eq!(casa.variable(false, "--nao-existe"), None);
+}

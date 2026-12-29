@@ -200,6 +200,22 @@ async fn painel_lista_a_galeria_e_a_escolha_persiste_no_tenant() {
     let (page, csrf) = theme_page(addr, "lumen.pink", &cookie).await;
     assert!(page.body.contains("Da casa"), "{}", page.body);
     assert!(page.body.contains("padrão do Trama"), "{}", page.body);
+    // A navegação do painel leva à galeria (o link nasce com a rota).
+    assert!(
+        page.body.contains("<a href=\"/admin/theme\">Tema</a>"),
+        "{}",
+        page.body
+    );
+    // As amostras de cor das duas variantes acompanham cada tema.
+    assert!(page.body.contains("clara ·"), "{}", page.body);
+    assert!(page.body.contains("escura ·"), "{}", page.body);
+    assert!(page.body.contains("background: #16181d"), "{}", page.body);
+    // O rádio do tema vigente nasce marcado (e só ele).
+    assert!(
+        page.body.contains("value=\"casa\" checked"),
+        "{}",
+        page.body
+    );
 
     // Escolher grava e volta pra página da galeria.
     let result = request(
