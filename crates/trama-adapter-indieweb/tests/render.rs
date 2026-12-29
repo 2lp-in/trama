@@ -552,7 +552,11 @@ fn reacoes_agrupadas_por_tipo_em_details_com_contadores() {
     let pos_repost = html.find("data-reaction-type=\"repost\"").unwrap();
     assert!(pos_like < pos_reply && pos_reply < pos_repost, "{html}");
     // Cada grupo tem a sua lista; nada de lista corrida única.
-    assert_eq!(html.matches("<ul class=\"reactions\">").count(), 3, "{html}");
+    assert_eq!(
+        html.matches("<ul class=\"reactions\">").count(),
+        3,
+        "{html}"
+    );
     // mf2 intacto dentro dos grupos: 16 reações, um só h-entry.
     assert_eq!(html.matches("u-comment h-cite").count(), 16, "{html}");
     assert_eq!(html.matches("h-entry").count(), 1, "{html}");
