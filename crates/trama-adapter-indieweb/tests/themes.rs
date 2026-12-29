@@ -374,10 +374,7 @@ fn todo_tema_define_o_separador_de_entradas_nas_duas_variantes() {
         for dark in [false, true] {
             let variante = if dark { "escura" } else { "clara" };
             let valor = tema.variable(dark, "--trama-separator").unwrap_or_else(|| {
-                panic!(
-                    "{} {variante}: --trama-separator nao definida",
-                    tema.id
-                )
+                panic!("{} {variante}: --trama-separator nao definida", tema.id)
             });
             assert!(
                 valor.contains("px solid"),

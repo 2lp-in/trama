@@ -405,6 +405,19 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
 
 ### Corrigido
 
+- Posts da lista sem separador visual (#127, SPEC-039): na
+  home, os `h-entry` se sucediam dentro do `h-feed` só com a
+  margem de bloco e liam uma tripa contínua, sem fronteira
+  entre um post e o próximo. A folha estrutural compartilhada
+  pelos temas ganha a regra `.h-feed .h-entry + .h-entry`:
+  linha (`border-top`) mais respiro (`padding-top`) entre
+  entradas, com a aparência da linha vindo da nova variável
+  de tema `--trama-separator` (regra completa — largura,
+  estilo e cor), definida nas variantes clara e escura dos
+  três temas (casa, Maré e Mata). A regra declara fallback
+  pra cor do texto, então tema sem a variável também separa;
+  a primeira entrada não ganha linha e a página de entrada
+  individual não muda. Sem HTML novo: só o `<style>` muda.
 - Cabeçalho com o nome duplicado (#123, SPEC-004 §6.1): o
   h-card do topo emitia `p-name` e `p-nickname` sempre, e
   quando o apelido era o nome a menos da caixa (Blau/blau,
