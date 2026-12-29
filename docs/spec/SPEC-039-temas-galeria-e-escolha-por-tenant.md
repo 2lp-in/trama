@@ -147,6 +147,64 @@ comportamento herdado da SPEC-029.)
   4 do #108 segue aberta para o painel; o mínimo fechado é o
   site público).
 
+### Separação entre entradas da lista (ticket #127, 2026-12-29)
+
+Na home, os `article.h-entry` se sucediam dentro do `main.h-feed`
+só com a margem de bloco (`--trama-block-gap`): lia-se uma tripa
+contínua, sem fronteira perceptível entre um post e o próximo.
+A separação é **estrutura**, não pele — por isso mora na folha
+estrutural compartilhada (`STRUCTURAL_CSS` em `themes.rs`), a
+mesma para todos os temas, e vale para a home e para qualquer
+página de arquivo/lista que reuse o `h-feed` e o `page_shell`:
+
+- A regra é `.h-feed .h-entry + .h-entry`: toda entrada que
+  sucede outra na lista ganha `border-top` com a variável
+  `--trama-separator` e respiro com `padding-top` de
+  `--trama-block-gap` (somado à margem que já existia). A
+  primeira entrada não ganha linha — a linha separa posts,
+  não decora o topo da lista.
+- `--trama-separator` carrega a **regra completa** da linha
+  (largura, estilo e cor, ex.: `1px solid #…`): é assim que
+  cada tema varia cor e peso da separação por uma variável
+  só, sem tocar na folha estrutural. Todo tema da galeria a
+  define nas **duas variantes** (clara em `:root`, escura no
+  bloco `prefers-color-scheme: dark`).
+- A regra estrutural declara fallback
+  (`var(--trama-separator, 1px solid var(--trama-fg))`): um
+  tema — presente ou futuro — que não defina a variável ainda
+  separa as entradas, com a cor do próprio texto. Separação
+  ausente por esquecimento de variável é o defeito do #127 e
+  não pode voltar em silêncio.
+- A página de entrada individual **não** ganha a regra: ela
+  tem um `h-entry` só, fora de `h-feed`; a regra é da lista.
+- O HTML não muda: nenhum elemento, classe ou atributo novo
+  (R1 segue valendo) — só o conteúdo do `<style>`.
+
+Decisões recusadas neste desenho:
+
+- **Elemento separador no HTML** (`<hr>` entre artigos, emitido
+  pelo render) — recusado: mudaria a estrutura mf2 e o HTML
+  entre temas continuaria igual, mas a lista passaria a carregar
+  marcação só de apresentação; o irmão adjacente em CSS resolve
+  sem tocar em `render.rs` nem no contrato mf2.
+- **Só aumentar a margem** — recusado: margem de bloco já era o
+  estado atual e foi exatamente o que não bastou; sem uma
+  regra visível, a fronteira segue ambígua, sobretudo entre um
+  post curto e o seguinte.
+- **Cor/peso fixos na folha estrutural** — recusado: a linha é
+  fronteira visível em toda página e cada tema tem paleta
+  própria nas duas variantes; fixar a cor na estrutura faria a
+  linha destoar (ou sumir) em algum tema. A estrutura fixa a
+  *existência* da separação; o tema dá a *aparência* dela.
+
+Aceite do #127: testes do adapter provam, para **cada** tema
+da galeria, que `--trama-separator` está definida nas duas
+variantes e que a home renderizada com 3+ entradas carrega a
+regra `.h-feed .h-entry + .h-entry` com `border-top` pela
+variável (com fallback) e o respiro. A fronteira em si — 3
+temas × clara/escura × desktop/celular — é conferida na
+inspeção visual das páginas servidas, fora da suíte.
+
 ## Decisões recusadas
 
 - **Rota `/style.css` por tenant** — recusada de novo, pelas
