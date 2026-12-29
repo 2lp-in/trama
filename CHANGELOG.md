@@ -23,6 +23,21 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
   O mf2 das reações (`u-comment h-cite`, autor, conteúdo
   sanitizado) se mantém dentro dos grupos, na ordem de chegada
   de cada tipo.
+- Tema **Caderno** (#128, SPEC-039): quarto tema da galeria e
+  referência visual da casa — a página de um livro bem
+  editado. Papel branco de verdade (`#ffffff`), tinta preta
+  (`#16130e`), um acento só (carmim de editor `#7f1d1d`, a cor
+  do link; na variante escura, papel escuro `#171512`, tinta
+  clara `#ede8dc` e o mesmo carmim aclarado `#e39a87`),
+  serifa de livro só do sistema, coluna de 38rem e entrelinha
+  1.8. Modelo de variáveis estendido no mínimo: títulos em
+  versalete por `--trama-heading-caps` e fio fino entre posts
+  por `--trama-rule`, ambos com fallback que não muda os
+  temas existentes. Contraste WCAG medido e registrado na
+  SPEC-039 (clara 18.52/10.02/8.30; escura 14.91/8.02/8.74 —
+  texto/link/sindicação, tudo AA); a suíte recomputa as razões
+  e passa a medir 7 variantes hex. Escolhível em
+  `/admin/theme` como os demais; mf2 intacto, zero JS.
 - Contador de reações na lista de posts (#125, SPEC-004 §6.2):
   cada `h-entry` da home com ao menos uma reação exibe a sua
   linha `reactions-summary` — o mesmo texto do resumo da
