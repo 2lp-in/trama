@@ -71,6 +71,8 @@ color-mix(in srgb, var(--trama-fg) 40%, transparent); \
 padding-top: var(--trama-paragraph-gap); font-size: 0.875em; }
 a { color: var(--trama-link); }
 :focus-visible { outline: 2px solid var(--trama-link); outline-offset: 2px; }
+h1, h2, h3 { font-variant-caps: var(--trama-heading-caps, normal); }
+article + article { border-top: 1px solid var(--trama-rule, transparent); }
 ";
 
 /// O tema da casa: o visual da SPEC-029 virando tema — pilha de
@@ -174,10 +176,51 @@ const MATA: Theme = Theme {
     ],
 };
 
+/// Caderno: o quarto tema da galeria (SPEC-039, #128) — a
+/// página de um livro bem editado como referência da casa.
+/// Papel branco de verdade, tinta preta, um acento só (o
+/// carmim de editor, que é a cor do link; na escura, o mesmo
+/// carmim aclarado pelo contraste), serifa de livro só do
+/// sistema, coluna de 38rem, entrelinha 1.8 — a mais generosa
+/// da galeria —, títulos em versalete e fio fino entre posts
+/// (as variáveis `--trama-heading-caps` e `--trama-rule`, que
+/// só ele declara; os demais temas seguem nos fallbacks da
+/// folha estrutural).
+const CADERNO: Theme = Theme {
+    id: "caderno",
+    name: "Caderno",
+    description: "A página de um livro bem editado: papel branco, tinta \
+                  preta, um acento carmim, versalete nos títulos e a \
+                  entrelinha mais generosa da galeria.",
+    light: &[
+        (
+            "--trama-font",
+            "\"Iowan Old Style\", \"Palatino Linotype\", \"Book Antiqua\", \
+             Palatino, Georgia, serif",
+        ),
+        ("--trama-width", "38rem"),
+        ("--trama-line-height", "1.8"),
+        ("--trama-padding", "1.25rem"),
+        ("--trama-block-gap", "2rem"),
+        ("--trama-paragraph-gap", "1rem"),
+        ("--trama-bg", "#ffffff"),
+        ("--trama-fg", "#16130e"),
+        ("--trama-link", "#7f1d1d"),
+        ("--trama-heading-caps", "small-caps"),
+        ("--trama-rule", "#d9d2c2"),
+    ],
+    dark: &[
+        ("--trama-bg", "#171512"),
+        ("--trama-fg", "#ede8dc"),
+        ("--trama-link", "#e39a87"),
+        ("--trama-rule", "#3d382f"),
+    ],
+};
+
 /// A galeria de temas embutidos, na ordem em que o painel a
-/// lista: da casa, Maré e Mata — a galeria inicial da fase 1
-/// (Decisão 6 do #108).
-const GALLERY: &[Theme] = &[CASA, MARE, MATA];
+/// lista: da casa, Maré, Mata e Caderno (Decisão 6 do #108 e
+/// o #128).
+const GALLERY: &[Theme] = &[CASA, MARE, MATA, CADERNO];
 
 /// A galeria de temas embutidos.
 pub fn gallery() -> &'static [Theme] {
