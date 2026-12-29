@@ -402,7 +402,9 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
   (comparação aparada e sem distinguir caixa); sem nome de
   exibição, ele nunca é emitido. Vale pra home e pras páginas
   de entrada dos dois tenants; o mf2 segue válido, com
-  `p-name` sempre presente.
+  `p-name` sempre presente. Validação: suíte do workspace
+  verde (366 testes) e CI do espelho verde no head da branch
+  do PR #130 (run 52551788671).
 - Rótulo dos links de sindicação IndieWeb (#85, SPEC-030):
   cópias declaradas via Micropub nascem com protocolo
   `indie_web` e renderizavam todas com o rótulo "IndieWeb"
