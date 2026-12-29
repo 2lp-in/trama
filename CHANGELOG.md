@@ -8,6 +8,25 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
 
 ### Adicionado
 
+- Galeria de temas, ciclo A do #117 (SPEC-039): mecanismo de
+  temas embutidos no adapter IndieWeb (registro fechado de
+  temas, cada um só pele — variáveis CSS de cor, fonte e
+  espaçamento nas variantes clara e escura sobre a mesma
+  estrutura HTML, com o HTML idêntico entre temas fora o
+  `<style>`), o tema **da casa** (`casa`) como primeiro tema e
+  padrão de todo tenant sem escolha — o visual da SPEC-029
+  nomeado como variáveis, com foco visível na folha
+  estrutural — e a **escolha por tenant no painel**
+  (`/admin/theme`): a galeria lista nome, descrição e amostras
+  de cor das duas variantes, marca o tema vigente e grava a
+  escolha no banco do próprio tenant (`tenant_settings`,
+  migração 16, chave `theme`), sem vazar pro vizinho. O
+  `tenant.toml` aceita `theme = "<id>"` só como valor inicial
+  (id desconhecido é erro nomeado na descoberta); a resolução
+  é escolha do painel → valor inicial → tema da casa. Tema
+  fora da galeria no formulário é 422 e nada se grava. Os
+  temas Maré e o terceiro tema, com a inspeção visual
+  completa, são o ciclo B do mesmo ticket.
 - Card social do projeto em `assets/banner.png` (#79): o banner
   novo da Banca (1200×630, modelo GOST §9.3 — só nome + tagline,
   sem badges nem URLs impressas) gravado byte-idêntico ao original
