@@ -162,7 +162,17 @@ pub fn render_home(
     entries: &[(UniversalEntry, Vec<SyndicationRecord>)],
     renderer: &dyn MarkdownRenderer,
 ) -> String {
-    render_home_with_theme(profile, entries, renderer, crate::themes::default_theme())
+    let with_reactions: Vec<(UniversalEntry, Vec<SyndicationRecord>, Vec<UniversalReaction>)> =
+        entries
+            .iter()
+            .map(|(entry, syndications)| (entry.clone(), syndications.clone(), Vec::new()))
+            .collect();
+    render_home_with_theme_and_reactions(
+        profile,
+        &with_reactions,
+        renderer,
+        crate::themes::default_theme(),
+    )
 }
 
 /// Página raiz com o tema escolhido do tenant (SPEC-039): a
@@ -174,15 +184,48 @@ pub fn render_home_with_theme(
     renderer: &dyn MarkdownRenderer,
     theme: &crate::themes::Theme,
 ) -> String {
+    let with_reactions: Vec<(UniversalEntry, Vec<SyndicationRecord>, Vec<UniversalReaction>)> =
+        entries
+            .iter()
+            .map(|(entry, syndications)| (entry.clone(), syndications.clone(), Vec::new()))
+            .collect();
+    render_home_with_theme_and_reactions(profile, &with_reactions, renderer, theme)
+}
+
+/// Página raiz com contadores de reações por entrada (#125,
+/// SPEC-004 §6.2): cada entrada listável com ao menos uma reação
+/// exibe a sua linha `reactions-summary` ligando pra âncora de
+/// reações da sua página; sem reações, a linha é omitida.
+pub fn render_home_with_reactions(
+    profile: &OperatorProfile,
+    entries: &[(UniversalEntry, Vec<SyndicationRecord>, Vec<UniversalReaction>)],
+    renderer: &dyn MarkdownRenderer,
+) -> String {
+    render_home_with_theme_and_reactions(
+        profile,
+        entries,
+        renderer,
+        crate::themes::default_theme(),
+    )
+}
+
+/// Página raiz com contadores e tema escolhido (#125 + SPEC-039).
+pub fn render_home_with_theme_and_reactions(
+    profile: &OperatorProfile,
+    entries: &[(UniversalEntry, Vec<SyndicationRecord>, Vec<UniversalReaction>)],
+    renderer: &dyn MarkdownRenderer,
+    theme: &crate::themes::Theme,
+) -> String {
     let mut body = String::new();
     body.push_str(&render_h_card(profile));
     body.push_str("<main class=\"h-feed\">\n");
-    for (entry, syndications) in entries.iter().filter(|(entry, _)| is_listable(entry)) {
-        body.push_str(&render_entry_fragment(
+    for (entry, syndications, reactions) in entries.iter().filter(|(entry, _, _)| is_listable(entry))
+    {
+        body.push_str(&render_entry_fragment_with_summary(
             profile,
             entry,
             syndications,
-            None,
+            reactions,
             renderer,
         ));
     }
@@ -401,6 +444,65 @@ pub fn render_entry_fragment(
     out
 }
 
+/// Fragmento `h-entry` da lista (#125): como o fragmento comum,
+/// mais a linha de contadores ligando pra âncora de reações
+/// quando a entrada tem ao menos uma reação.
+fn render_entry_fragment_with_summary(
+    profile: &OperatorProfile,
+    entry: &UniversalEntry,
+    syndications: &[SyndicationRecord],
+    reactions: &[UniversalReaction],
+    renderer: &dyn MarkdownRenderer,
+) -> String {
+    let mut out = render_entry_fragment(profile, entry, syndications, None, renderer);
+    let summary = render_reactions_summary_link(entry, reactions);
+    if !summary.is_empty() {
+        // Insere dentro do h-entry, logo antes do fecho do article.
+        if let Some(pos) = out.rfind("</article>") {
+            out.insert_str(pos, &summary);
+        }
+    }
+    out
+}
+
+/// Texto único dos contadores (#125): a mesma frase no bloco da
+/// página da entrada e na linha da lista.
+pub fn reactions_summary_text(reactions: &[UniversalReaction]) -> String {
+    let count = |kind: ReactionType| {
+        reactions
+            .iter()
+            .filter(|reaction| reaction.reaction_type == kind)
+            .count()
+    };
+    format!(
+        "{} curtidas · {} respostas · {} reposts · {} citações · {} bookmarks · {} menções · {} rsvps",
+        count(ReactionType::Like),
+        count(ReactionType::Reply),
+        count(ReactionType::Repost),
+        count(ReactionType::Quote),
+        count(ReactionType::Bookmark),
+        count(ReactionType::Mention),
+        count(ReactionType::Rsvp),
+    )
+}
+
+/// Linha de contadores da lista (#125, SPEC-004 §6.2): vazia
+/// quando a entrada não tem reações (decisão de omitir); senão,
+/// o texto compartilhado como elo pra `{canônica}#reactions`.
+pub fn render_reactions_summary_link(
+    entry: &UniversalEntry,
+    reactions: &[UniversalReaction],
+) -> String {
+    if reactions.is_empty() {
+        return String::new();
+    }
+    format!(
+        "<p class=\"reactions-summary\"><a href=\"{}#reactions\">{}</a></p>\n",
+        escape_attr(&entry.canonical_url),
+        escape_text(&reactions_summary_text(reactions))
+    )
+}
+
 fn interaction_links(class: &str, label: &str, targets: &[String]) -> String {
     let mut out = String::new();
     for target in targets {
@@ -494,22 +596,10 @@ fn reaction_label(reaction_type: ReactionType) -> &'static str {
 /// Bloco de reações agregadas: contadores por tipo e lista como
 /// `u-comment h-cite` — nunca `h-entry`, para não gerar eco (ADR-004).
 pub fn render_reactions(reactions: &[UniversalReaction]) -> String {
-    let count = |kind: ReactionType| {
-        reactions
-            .iter()
-            .filter(|reaction| reaction.reaction_type == kind)
-            .count()
-    };
     let mut out = String::from("<section id=\"reactions\">\n");
     out.push_str(&format!(
-        "<p class=\"reactions-summary\">{} curtidas · {} respostas · {} reposts · {} citações · {} bookmarks · {} menções · {} rsvps</p>\n",
-        count(ReactionType::Like),
-        count(ReactionType::Reply),
-        count(ReactionType::Repost),
-        count(ReactionType::Quote),
-        count(ReactionType::Bookmark),
-        count(ReactionType::Mention),
-        count(ReactionType::Rsvp),
+        "<p class=\"reactions-summary\">{}</p>\n",
+        escape_text(&reactions_summary_text(reactions))
     ));
     if reactions.is_empty() {
         out.push_str("</section>\n");
