@@ -438,7 +438,11 @@ async fn painel_oferece_mare_e_mata_e_a_escolha_renderiza_a_pele() {
 
     let (page, csrf) = theme_page(addr, "lumen.pink", &cookie).await;
     for nome in ["Da casa", "Maré", "Mata"] {
-        assert!(page.body.contains(nome), "galeria sem {nome}: {}", page.body);
+        assert!(
+            page.body.contains(nome),
+            "galeria sem {nome}: {}",
+            page.body
+        );
     }
     // As amostras trazem as cores dos temas novos nas variantes.
     assert!(page.body.contains("background: #081826"), "{}", page.body);
@@ -463,7 +467,11 @@ async fn painel_oferece_mare_e_mata_e_a_escolha_renderiza_a_pele() {
     // sai com a folha dela: coluna de 40rem, azul abissal na
     // variante escura e a serifa da leitura longa.
     let (page, _) = theme_page(addr, "lumen.pink", &cookie).await;
-    assert!(page.body.contains("value=\"mare\" checked"), "{}", page.body);
+    assert!(
+        page.body.contains("value=\"mare\" checked"),
+        "{}",
+        page.body
+    );
     let home = request(addr, "lumen.pink", "GET", "/", None, None).await;
     assert_eq!(home.status, 200, "{}", home.body);
     assert!(home.body.contains("--trama-width: 40rem"), "{}", home.body);

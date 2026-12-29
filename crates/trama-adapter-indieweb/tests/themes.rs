@@ -182,7 +182,8 @@ fn galeria_da_fase_1_tem_casa_mare_e_mata_nesta_ordem() {
 /// O valor vigente de uma variável numa variante: a escura
 /// herda da clara o que não redefine (como o CSS faz).
 fn efetiva(tema: &Theme, dark: bool, nome: &str) -> Option<&'static str> {
-    tema.variable(dark, nome).or_else(|| tema.variable(false, nome))
+    tema.variable(dark, nome)
+        .or_else(|| tema.variable(false, nome))
 }
 
 #[test]
