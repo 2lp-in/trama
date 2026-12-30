@@ -502,25 +502,58 @@ fn render_entry_fragment_with_summary(
     out
 }
 
-/// Texto único dos contadores (#125): a mesma frase no bloco da
-/// página da entrada e na linha da lista.
-pub fn reactions_summary_text(reactions: &[UniversalReaction]) -> String {
+/// Rótulo plural de cada tipo de reação, como ele aparece nos
+/// contadores ("13 curtidas", "2 respostas").
+fn reaction_plural_label(reaction_type: ReactionType) -> &'static str {
+    match reaction_type {
+        ReactionType::Like => "curtidas",
+        ReactionType::Reply => "respostas",
+        ReactionType::Repost => "reposts",
+        ReactionType::Quote => "citações",
+        ReactionType::Bookmark => "bookmarks",
+        ReactionType::Mention => "menções",
+        ReactionType::Rsvp => "rsvps",
+    }
+}
+
+/// Contagem por tipo na ordem canônica dos contadores (#125/#124):
+/// curtidas, respostas, reposts, citações, bookmarks, menções,
+/// rsvps. É a fonte única de onde saem tanto a linha de resumo
+/// inteira quanto o contador de cada grupo `<details>`.
+fn reaction_counts(reactions: &[UniversalReaction]) -> [(ReactionType, usize); 7] {
     let count = |kind: ReactionType| {
         reactions
             .iter()
             .filter(|reaction| reaction.reaction_type == kind)
             .count()
     };
-    format!(
-        "{} curtidas · {} respostas · {} reposts · {} citações · {} bookmarks · {} menções · {} rsvps",
-        count(ReactionType::Like),
-        count(ReactionType::Reply),
-        count(ReactionType::Repost),
-        count(ReactionType::Quote),
-        count(ReactionType::Bookmark),
-        count(ReactionType::Mention),
-        count(ReactionType::Rsvp),
-    )
+    [
+        ReactionType::Like,
+        ReactionType::Reply,
+        ReactionType::Repost,
+        ReactionType::Quote,
+        ReactionType::Bookmark,
+        ReactionType::Mention,
+        ReactionType::Rsvp,
+    ]
+    .map(|kind| (kind, count(kind)))
+}
+
+/// Fragmento `{contador} {rótulo}` de um tipo: o texto do
+/// `<summary>` de cada grupo (#124) e cada trecho da linha de
+/// resumo (#125) nascem desta mesma formatação.
+fn reaction_count_text(reaction_type: ReactionType, count: usize) -> String {
+    format!("{} {}", count, reaction_plural_label(reaction_type))
+}
+
+/// Texto único dos contadores (#125): a mesma frase no bloco da
+/// página da entrada e na linha da lista.
+pub fn reactions_summary_text(reactions: &[UniversalReaction]) -> String {
+    reaction_counts(reactions)
+        .iter()
+        .map(|(kind, count)| reaction_count_text(*kind, *count))
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// Linha de contadores da lista (#125, SPEC-004 §6.2): vazia
@@ -630,8 +663,12 @@ fn reaction_label(reaction_type: ReactionType) -> &'static str {
     }
 }
 
-/// Bloco de reações agregadas: contadores por tipo e lista como
-/// `u-comment h-cite` — nunca `h-entry`, para não gerar eco (ADR-004).
+/// Bloco de reações agregadas (#124, SPEC-004 §6.3): a linha de
+/// contadores por tipo e um `<details>` por tipo com reação, com o
+/// `<summary>` carregando o contador do tipo. Só respostas nascem
+/// abertas; os demais grupos, fechados. Sem JavaScript — `<details>`
+/// puro. As reações seguem como `u-comment h-cite` dentro dos
+/// grupos — nunca `h-entry`, para não gerar eco (ADR-004).
 pub fn render_reactions(reactions: &[UniversalReaction]) -> String {
     let mut out = String::from("<section id=\"reactions\">\n");
     out.push_str(&format!(
@@ -642,60 +679,91 @@ pub fn render_reactions(reactions: &[UniversalReaction]) -> String {
         out.push_str("</section>\n");
         return out;
     }
-    out.push_str("<ul class=\"reactions\">\n");
-    for reaction in reactions {
-        out.push_str("<li class=\"u-comment h-cite\">\n");
-        // Autor da reação: tudo escapado, URL só se for http/https.
-        let actor_name = reaction
-            .actor
-            .name
-            .as_deref()
-            .or(reaction.actor.handle.as_deref())
-            .unwrap_or("alguém");
-        out.push_str("<span class=\"p-author h-card\">");
-        if let Some(avatar) = reaction.actor.avatar_url.as_deref().and_then(safe_http_url) {
-            out.push_str(&format!(
-                "<img class=\"u-photo\" src=\"{}\" alt=\"\">",
-                escape_attr(avatar)
-            ));
+    for (kind, count) in reaction_counts(reactions) {
+        if count == 0 {
+            continue;
         }
-        match reaction
-            .actor
-            .profile_url
-            .as_deref()
-            .and_then(safe_http_url)
+        let open = if kind == ReactionType::Reply {
+            " open"
+        } else {
+            ""
+        };
+        out.push_str(&format!(
+            "<details class=\"reactions-group\" data-reaction-type=\"{}\"{open}>\n",
+            kind.as_str()
+        ));
+        out.push_str(&format!(
+            "<summary>{}</summary>\n",
+            escape_text(&reaction_count_text(kind, count))
+        ));
+        out.push_str("<ul class=\"reactions\">\n");
+        for reaction in reactions
+            .iter()
+            .filter(|reaction| reaction.reaction_type == kind)
         {
-            Some(url) => out.push_str(&format!(
-                "<a class=\"p-name u-url\" href=\"{}\">{}</a>",
-                escape_attr(url),
-                escape_text(actor_name)
-            )),
-            None => out.push_str(&format!(
-                "<span class=\"p-name\">{}</span>",
-                escape_text(actor_name)
-            )),
+            out.push_str(&render_reaction_item(reaction));
         }
-        out.push_str("</span>\n");
-        out.push_str(&format!(
-            "<span class=\"reaction-kind\">{}</span> <span class=\"reaction-origin\">{}</span>\n",
-            reaction_label(reaction.reaction_type),
-            protocol_label(reaction.protocol)
-        ));
-        if let Some(content) = &reaction.content_html {
-            // Já nasce sanitizado no ingestor; sanitiza de novo na exibição,
-            // porque página pública não confia em dado de terceiro gravado.
-            let clean = sanitize_html(content);
-            if !clean.trim().is_empty() {
-                out.push_str(&format!("<div class=\"e-content\">{clean}</div>\n"));
-            }
-        }
-        out.push_str(&format!(
-            "<time class=\"dt-published\" datetime=\"{}\">{}</time>\n",
-            escape_attr(&reaction.created_at),
-            escape_text(&reaction.created_at)
-        ));
-        out.push_str("</li>\n");
+        out.push_str("</ul>\n</details>\n");
     }
-    out.push_str("</ul>\n</section>\n");
+    out.push_str("</section>\n");
+    out
+}
+
+/// Uma reação como `u-comment h-cite`: autor, tipo, origem,
+/// conteúdo sanitizado e data — o item que mora dentro do grupo
+/// `<details>` do seu tipo (#124).
+fn render_reaction_item(reaction: &UniversalReaction) -> String {
+    let mut out = String::new();
+    out.push_str("<li class=\"u-comment h-cite\">\n");
+    // Autor da reação: tudo escapado, URL só se for http/https.
+    let actor_name = reaction
+        .actor
+        .name
+        .as_deref()
+        .or(reaction.actor.handle.as_deref())
+        .unwrap_or("alguém");
+    out.push_str("<span class=\"p-author h-card\">");
+    if let Some(avatar) = reaction.actor.avatar_url.as_deref().and_then(safe_http_url) {
+        out.push_str(&format!(
+            "<img class=\"u-photo\" src=\"{}\" alt=\"\">",
+            escape_attr(avatar)
+        ));
+    }
+    match reaction
+        .actor
+        .profile_url
+        .as_deref()
+        .and_then(safe_http_url)
+    {
+        Some(url) => out.push_str(&format!(
+            "<a class=\"p-name u-url\" href=\"{}\">{}</a>",
+            escape_attr(url),
+            escape_text(actor_name)
+        )),
+        None => out.push_str(&format!(
+            "<span class=\"p-name\">{}</span>",
+            escape_text(actor_name)
+        )),
+    }
+    out.push_str("</span>\n");
+    out.push_str(&format!(
+        "<span class=\"reaction-kind\">{}</span> <span class=\"reaction-origin\">{}</span>\n",
+        reaction_label(reaction.reaction_type),
+        protocol_label(reaction.protocol)
+    ));
+    if let Some(content) = &reaction.content_html {
+        // Já nasce sanitizado no ingestor; sanitiza de novo na exibição,
+        // porque página pública não confia em dado de terceiro gravado.
+        let clean = sanitize_html(content);
+        if !clean.trim().is_empty() {
+            out.push_str(&format!("<div class=\"e-content\">{clean}</div>\n"));
+        }
+    }
+    out.push_str(&format!(
+        "<time class=\"dt-published\" datetime=\"{}\">{}</time>\n",
+        escape_attr(&reaction.created_at),
+        escape_text(&reaction.created_at)
+    ));
+    out.push_str("</li>\n");
     out
 }

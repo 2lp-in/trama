@@ -173,6 +173,62 @@ compartilhada ganha a regra `.page-footer`, que só lê
 `var(--trama-*)` (espaçamento de bloco e a cor do elo), igual para
 todos os temas — tema nenhum emite HTML.
 
+## 6.4. Reações da página da entrada agrupadas por tipo (ticket #124, 2026-12-29)
+
+O bloco de reações da página da entrada (`render_reactions`, dentro de
+`<section id="reactions">`) deixa de despejar todas as reações numa
+`<ul class="reactions">` única. Em seu lugar, um `<details>` por tipo
+de reação **com ao menos uma reação viva**, na mesma ordem canônica
+da linha de resumo (§6.2): curtidas, respostas, reposts, citações,
+bookmarks, menções, rsvps. Tipo sem reação não ganha grupo vazio —
+mesmo critério de omissão da linha zerada na lista (§6.2): grupo vazio
+é ruído e a ausência já comunica.
+
+Estrutura de cada grupo:
+
+```html
+<details class="reactions-group" data-reaction-type="like">
+<summary>13 curtidas</summary>
+<ul class="reactions">
+<li class="u-comment h-cite">…</li>
+</ul>
+</details>
+```
+
+- `data-reaction-type` é o `ReactionType::as_str()` do tipo
+  (`like`, `reply`, `repost`, `quote`, `bookmark`, `mention`, `rsvp`).
+- O texto do `<summary>` é `{contador} {rótulo plural}` — ex.:
+  "13 curtidas", "2 respostas", "1 reposts". Contador e rótulo saem
+  da **mesma fonte** da linha de resumo: a contagem por tipo e os
+  rótulos plurais vivem num único lugar (`reaction_counts` /
+  `reaction_plural_label`), do qual tanto `reactions_summary_text`
+  (a linha inteira, §6.2) quanto cada `<summary>` derivam. Nenhuma
+  formatação de contador é duplicada.
+- **Abertura inicial:** só o grupo de respostas (`reply`) nasce
+  aberto, com o atributo `open` no `<details>` — comentários e
+  respostas são conversa e a página os mostra de imediato. Curtidas
+  e todos os demais tipos nascem fechados: a nota com muitas
+  reações abre enxuta e cada tipo expande no clique.
+- Sem JavaScript: `<details>`/`<summary>` são HTML puro, coerentes
+  com a regra de zero JS obrigatório nas páginas públicas. A regra
+  vale para os três temas (Casa, Maré e Mata), porque os grupos
+  nascem na renderização compartilhada, não na folha de cada tema.
+
+A linha de resumo no topo do bloco
+(`<p class="reactions-summary">`) **permanece**, com o texto
+compartilhado de sempre: ela é o panorama que os contadores dos
+`<summary>` detalham, e os dois têm de bater — mesma contagem, mesma
+ordem, mesmos rótulos. Sem nenhuma reação, o bloco segue como hoje:
+só a linha zerada, sem nenhum `<details>`.
+
+O mf2 das reações se mantém **dentro** dos grupos: cada reação segue
+como `<li class="u-comment h-cite">`, com autor `p-author h-card`,
+`reaction-kind`, `reaction-origin`, conteúdo sanitizado e
+`dt-published` inalterados — nunca `h-entry`. Agrupar não reordena
+dentro do tipo: a ordem de chegada das reações de um mesmo tipo é
+preservada. A home/lista (§6.2) não muda: ela só exibe a linha de
+contadores com elo para a âncora, sem grupos.
+
 ## 6. Estado de implementação (ticket #7, 2026-12-13)
 
 Webmention entrada e saída implementados. Divergências conscientes desta
