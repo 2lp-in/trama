@@ -256,7 +256,7 @@ fn reacoes_sao_u_comment_h_cite_com_escape_e_contadores() {
     // classe no seletor do separador de lista (#127) e o texto
     // solto "h-entry" contaria a folha junto.
     assert_eq!(
-        html.matches("<article class=\"h-entry\">").count(),
+        html.matches("<article class=\"h-entry").count(),
         1,
         "{html}"
     );
@@ -559,7 +559,7 @@ fn reacoes_agrupadas_por_tipo_em_details_com_contadores() {
     );
     // mf2 intacto dentro dos grupos: 16 reações, um só h-entry.
     assert_eq!(html.matches("u-comment h-cite").count(), 16, "{html}");
-    assert_eq!(html.matches("class=\"h-entry\"").count(), 1, "{html}");
+    assert_eq!(html.matches("<article class=\"h-entry").count(), 1, "{html}");
     // Sem JavaScript.
     assert!(!html.contains("<script"), "{html}");
 }
@@ -649,7 +649,7 @@ fn home_lista_contador_por_entrada_sem_vazar_e_mf2_intacto() {
     assert_eq!(html.matches("reactions-summary").count(), 1, "{html}");
     assert!(html.contains("1 curtidas"), "{html}");
     // mf2 intacto: um h-entry por entrada, nenhum u-comment/h-cite.
-    assert_eq!(html.matches("class=\"h-entry\"").count(), 2, "{html}");
+    assert_eq!(html.matches("<article class=\"h-entry").count(), 2, "{html}");
     assert!(!html.contains("u-comment"), "{html}");
     assert!(!html.contains("h-cite"), "{html}");
 }
@@ -740,4 +740,119 @@ fn rodape_de_pagina_traz_o_conteudo_do_tenant_da_pagina() {
     assert!(trecho.contains("Publicado com Trama"), "{home}");
     assert!(!trecho.contains("lumen.pink"), "{home}");
     assert!(!trecho.contains("@lumen"), "{home}");
+}
+
+// ---------------------------------------------------------------------
+// #139 (SPEC-039): classes por tipo de entrada e o bloco de
+// contexto do reply — o vocabulário que o tema Diário fala.
+
+/// Entrada de bancada de um tipo, com o conteúdo mínimo que o
+/// tipo pede pra se apresentar: artigo com título e resumo,
+/// foto com anexo, reply/like/repost/bookmark com o alvo.
+fn entrada_do_tipo(entry_type: EntryType, slug: &str) -> UniversalEntry {
+    let mut e = entry(entry_type, slug);
+    match entry_type {
+        EntryType::Article => {
+            e.title = Some("Um artigo de bancada".into());
+            e.summary = Some("O resumo do artigo.".into());
+            e.body_markdown = "Corpo longo do artigo, em mais de um parágrafo.".into();
+        }
+        EntryType::Photo => {
+            e.attachments = vec![MediaAttachment {
+                kind: MediaKind::Image,
+                url: "https://lumen.pink/media/bancada.jpg".into(),
+                mime_type: "image/jpeg".into(),
+                alt_text: Some("Foto de bancada".into()),
+                width: None,
+                height: None,
+                duration_secs: None,
+                sha256: None,
+                blurhash: None,
+            }];
+            e.body_markdown = "A legenda da foto.".into();
+        }
+        EntryType::Reply => {
+            e.interaction.in_reply_to =
+                vec!["https://outra.pessoa/post/original".into()];
+            e.body_markdown = "Concordo, e completo.".into();
+        }
+        EntryType::Like => {
+            e.interaction.like_of = vec!["https://outra.pessoa/post/legal".into()];
+            e.body_markdown = String::new();
+        }
+        EntryType::Repost => {
+            e.interaction.repost_of = vec!["https://outra.pessoa/post/forte".into()];
+            e.body_markdown = String::new();
+        }
+        EntryType::Bookmark => {
+            e.interaction.bookmark_of =
+                vec!["https://outra.pessoa/post/pra-depois".into()];
+            e.body_markdown = String::new();
+        }
+        _ => {}
+    }
+    e
+}
+
+#[test]
+fn cada_tipo_renderiza_com_sua_classe_na_lista_e_na_pagina() {
+    // #139: a classe do tipo vai ao lado da mf2 h-entry —
+    // adicional, nunca no lugar dela — na home (lista) e na
+    // página própria, pros 7 tipos da fatia.
+    for (tipo, classe) in [
+        (EntryType::Note, "entry--note"),
+        (EntryType::Article, "entry--article"),
+        (EntryType::Photo, "entry--photo"),
+        (EntryType::Reply, "entry--reply"),
+        (EntryType::Like, "entry--like"),
+        (EntryType::Repost, "entry--repost"),
+        (EntryType::Bookmark, "entry--bookmark"),
+    ] {
+        let esperado = format!("<article class=\"h-entry {classe}\">");
+        let entrada = entrada_do_tipo(tipo, "bancada");
+        let home = render_home(&profile(), &[(entrada.clone(), vec![])], &JoajuRenderer);
+        assert!(
+            home.contains(&esperado),
+            "{tipo:?} na lista sem a classe {classe}: {home}"
+        );
+        let pagina = render_entry_page(&profile(), &entrada, &[], &[], &JoajuRenderer)
+            .unwrap_or_else(|| panic!("{tipo:?} sem página pública"));
+        assert!(
+            pagina.contains(&esperado),
+            "{tipo:?} na página sem a classe {classe}: {pagina}"
+        );
+    }
+}
+
+#[test]
+fn reply_com_alvo_ganha_bloco_de_contexto_e_os_outros_nao() {
+    // #139: o alvo do reply é o contexto da conversa e vai
+    // dentro de <div class="reply-context">, com a mf2
+    // u-in-reply-to intacta no elo interno.
+    let reply = entrada_do_tipo(EntryType::Reply, "resposta");
+    let pagina = render_entry_page(&profile(), &reply, &[], &[], &JoajuRenderer).unwrap();
+    let inicio = pagina
+        .find("<div class=\"reply-context\">")
+        .unwrap_or_else(|| panic!("reply sem bloco de contexto: {pagina}"));
+    let fim = pagina[inicio..]
+        .find("</div>")
+        .map(|i| inicio + i)
+        .unwrap();
+    let bloco = &pagina[inicio..fim];
+    assert!(bloco.contains("u-in-reply-to"), "{bloco}");
+    assert!(
+        bloco.contains("https://outra.pessoa/post/original"),
+        "{bloco}"
+    );
+
+    // Reply sem alvo não inventa bloco; like — cuja linha
+    // simples É a apresentação — também não.
+    let mut reply_sem_alvo = entrada_do_tipo(EntryType::Reply, "orfã");
+    reply_sem_alvo.interaction.in_reply_to.clear();
+    let pagina = render_entry_page(&profile(), &reply_sem_alvo, &[], &[], &JoajuRenderer).unwrap();
+    assert!(!pagina.contains("reply-context"), "{pagina}");
+    let like = entrada_do_tipo(EntryType::Like, "curtida");
+    let pagina = render_entry_page(&profile(), &like, &[], &[], &JoajuRenderer).unwrap();
+    assert!(!pagina.contains("reply-context"), "{pagina}");
+    assert!(pagina.contains("u-like-of"), "{pagina}");
 }

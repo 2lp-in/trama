@@ -152,7 +152,7 @@ fn html_e_identico_entre_temas_so_a_folha_muda() {
     );
     // As classes mf2 seguem lá nos dois temas.
     for html in [&pagina_casa, &pagina_prova] {
-        assert!(html.contains("class=\"h-entry\""), "{html}");
+        assert!(html.contains("class=\"h-entry entry--"), "{html}");
         assert!(html.contains("e-content"), "{html}");
     }
 }
@@ -167,19 +167,23 @@ fn renderizar_sem_tema_declarado_e_renderizar_o_da_casa() {
 
 #[test]
 fn galeria_da_fase_1_tem_casa_mare_e_mata_nesta_ordem() {
-    // Decisão 6 do #108 + SPEC-039 (ciclo B) e o #128: a
-    // galeria lista casa, Maré, Mata e Caderno, nesta ordem.
+    // Decisão 6 do #108 + SPEC-039 (ciclo B), o #128 e o
+    // #139: a galeria lista casa, Maré, Mata, Caderno e
+    // Diário, nesta ordem.
     let ids: Vec<&str> = gallery().iter().map(|tema| tema.id).collect();
-    assert_eq!(ids, ["casa", "mare", "mata", "caderno"]);
+    assert_eq!(ids, ["casa", "mare", "mata", "caderno", "diario"]);
     let mare = theme_by_id("mare").expect("a galeria tem o tema Maré");
     let mata = theme_by_id("mata").expect("a galeria tem o tema Mata");
     let caderno = theme_by_id("caderno").expect("a galeria tem o tema Caderno");
+    let diario = theme_by_id("diario").expect("a galeria tem o tema Diário");
     assert_eq!(mare.name, "Maré");
     assert_eq!(mata.name, "Mata");
     assert_eq!(caderno.name, "Caderno");
+    assert_eq!(diario.name, "Diário");
     assert_eq!(resolve_theme(Some("mare")), mare);
     assert_eq!(resolve_theme(Some("mata")), mata);
     assert_eq!(resolve_theme(Some("caderno")), caderno);
+    assert_eq!(resolve_theme(Some("diario")), diario);
 }
 
 #[test]
@@ -370,9 +374,9 @@ fn contraste_aa_nas_duas_variantes_de_todo_tema_com_cores_hex() {
         }
     }
     // A conta não pode passar em silêncio: casa escura, Maré,
-    // Mata e Caderno nas duas variantes são hex e entram —
-    // 7 medições.
-    assert_eq!(medidas, 7, "variantes hex medidas: {medidas}");
+    // Mata, Caderno e Diário (#139) nas duas variantes são
+    // hex e entram — 9 medições.
+    assert_eq!(medidas, 9, "variantes hex medidas: {medidas}");
 }
 
 #[test]
@@ -402,7 +406,7 @@ fn html_identico_entre_casa_mare_e_mata() {
             sem_folha(&pagina_casa),
             "a estrutura da página é idêntica no tema {id} (R1)"
         );
-        assert!(pagina.contains("class=\"h-entry\""), "{pagina}");
+        assert!(pagina.contains("class=\"h-entry entry--"), "{pagina}");
     }
 }
 
@@ -474,7 +478,7 @@ fn home_com_tres_entradas_separa_posts_pela_folha_estrutural() {
     for tema in gallery() {
         let html = render_home_with_theme(&profile(), &entradas, &JoajuRenderer, tema);
         assert_eq!(
-            html.matches("class=\"h-entry\"").count(),
+            html.matches("<article class=\"h-entry").count(),
             3,
             "{}: a home de prova tem 3 entradas: {html}",
             tema.id
@@ -503,4 +507,78 @@ fn home_com_tres_entradas_separa_posts_pela_folha_estrutural() {
         html.contains("border-top: var(--trama-separator, 1px solid var(--trama-fg))"),
         "regra estrutural com fallback presente: {html}"
     );
+}
+
+#[test]
+fn diario_tem_as_paletas_e_metricas_da_spec_039() {
+    // #139 (SPEC-039): o blog clássico — pilha sans da era,
+    // coluna de 40rem, entrelinha 1.7 e o azul clássico de
+    // link na clara; fundo escuro azulado e link aclarado na
+    // escura. Paletas medidas na SPEC (AA nas duas variantes,
+    // conferido também pelo teste de contraste da galeria).
+    let diario = theme_by_id("diario").unwrap();
+    let fonte = efetiva(diario, false, "--trama-font").unwrap();
+    assert!(fonte.contains("Lucida Grande"), "{fonte}");
+    assert!(fonte.contains("Verdana"), "{fonte}");
+    assert!(fonte.contains("sans-serif"), "{fonte}");
+    assert_eq!(efetiva(diario, false, "--trama-width"), Some("40rem"));
+    assert_eq!(
+        efetiva(diario, false, "--trama-line-height"),
+        Some("1.7")
+    );
+    assert_eq!(efetiva(diario, false, "--trama-bg"), Some("#fcfcfa"));
+    assert_eq!(efetiva(diario, false, "--trama-fg"), Some("#191919"));
+    assert_eq!(efetiva(diario, false, "--trama-link"), Some("#21759b"));
+    assert_eq!(efetiva(diario, true, "--trama-bg"), Some("#0f141a"));
+    assert_eq!(efetiva(diario, true, "--trama-fg"), Some("#e8ebee"));
+    assert_eq!(efetiva(diario, true, "--trama-link"), Some("#7fb6d9"));
+    assert_eq!(
+        efetiva(diario, false, "--trama-separator"),
+        Some("1px solid #c9cfd6")
+    );
+    assert_eq!(
+        efetiva(diario, true, "--trama-separator"),
+        Some("1px solid #33424f")
+    );
+    // Zero chamadas externas na folha.
+    let css = diario.css();
+    for proibido in ["@import", "url(", "http://", "https://"] {
+        assert!(!css.contains(proibido), "folha com {proibido}: {css}");
+    }
+}
+
+#[test]
+fn diario_fala_por_tipo_e_os_outros_temas_nao() {
+    // #139: o tratamento por tipo mora nas regras próprias do
+    // Diário — a folha dele mira as classes da base
+    // (entry--article/photo/like…, reply-context). Os temas
+    // anteriores não ganham nenhuma regra por tipo: a folha
+    // deles segue sem "entry--", e a apresentação de hoje não
+    // muda.
+    let css = theme_by_id("diario").unwrap().css();
+    for seletor in [
+        ".entry--article",
+        ".entry--note",
+        ".entry--photo",
+        ".entry--like",
+        ".entry--repost",
+        ".entry--bookmark",
+        ".reply-context",
+    ] {
+        assert!(
+            css.contains(seletor),
+            "faltou {seletor} nas regras do Diário: {css}"
+        );
+    }
+    for id in ["casa", "mare", "mata", "caderno"] {
+        let folha = theme_by_id(id).unwrap().css();
+        assert!(
+            !folha.contains("entry--"),
+            "{id} não pode ganhar regra por tipo: {folha}"
+        );
+        assert!(
+            !folha.contains("reply-context"),
+            "{id} não pode ganhar regra do bloco de contexto: {folha}"
+        );
+    }
 }

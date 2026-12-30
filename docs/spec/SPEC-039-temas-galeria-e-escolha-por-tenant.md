@@ -265,7 +265,7 @@ variável (com fallback) e o respiro. A fronteira em si — 3
 temas × clara/escura × desktop/celular — é conferida na
 inspeção visual das páginas servidas, fora da suíte.
 
-### Classes por tipo de entrada e o tema Clássico (ticket #139, 2026-12-30)
+### Classes por tipo de entrada e o tema Diário (ticket #139, 2026-12-30)
 
 Decisão da Lumen: o piloto dos "temas mais complexos" não é a
 pele ousada — é o **blog clássico da era inicial do WordPress**
@@ -318,9 +318,9 @@ novo, recurso externo ou JavaScript. É o mínimo de
 complexidade que o piloto pede — a pele ganha sintaxe, não
 estrutura.
 
-**O tema Clássico** (id `classico`, 5º da galeria; o nome de
-batismo é da Lumen e está pendente — "Clássico" é o nome
-provisório do painel):
+**O tema Diário** (id `diario`, 5º da galeria; batizado pela
+Lumen em 2026-12-30 — o desenho nasceu com o slug provisório
+`classico`, aposentado no batismo):
 
 - Identidade: o blog clássico — pilha sans da era
   (`"Lucida Grande", "Lucida Sans Unicode", Verdana,
@@ -357,7 +357,7 @@ provisório do painel):
 
 Aceite do #139: testes do adapter provam a classe de cada um
 dos 7 tipos na lista e na página; o `reply-context` só em
-reply com alvo; a galeria com 5 temas e o Clássico no
+reply com alvo; a galeria com 5 temas e o Diário no
 contrato inteiro (variáveis, separador nas duas variantes,
 contraste AA entrando na conta da suíte — 9 variantes hex);
 as folhas dos temas atuais sem nenhuma regra `entry--`.
