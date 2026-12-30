@@ -117,6 +117,66 @@ variante clara da casa usa as cores de sistema do navegador —
 `Canvas`/`CanvasText`/`LinkText` — e não entra na conta; é o
 comportamento herdado da SPEC-029.)
 
+### O tema Caderno (#128): a referência da casa
+
+O **Caderno** (`id = "caderno"`) é o quarto tema da galeria
+e a **referência visual da casa**: a página de um livro bem
+editado como régua — papel branco de verdade, tinta preta,
+**um acento só**, entrelinha generosa, títulos em versalete,
+fio fino separando os posts e colofão no rodapé (o colofão é
+estrutura compartilhada, do #126; aqui ele ganha a página
+desenhada contra ele). A galeria passa a listar, nesta
+ordem: **da casa**, **Maré**, **Mata**, **Caderno**.
+
+**Paletas exatas.** Clara: fundo `#ffffff` (papel branco de
+verdade), texto `#16130e` (tinta preta quente), acento
+`#7f1d1d` (carmim de editor — é a cor do link, o único
+acento do tema). Escura: fundo `#171512` (papel escuro
+quente), texto `#ede8dc` (tinta clara de papel), acento
+`#e39a87`. O acento é **um só nas duas variantes** — o mesmo
+carmim; na escura ele vai aclarado porque o carmim da clara
+sobre o papel escuro cai abaixo do AA (o matiz e o papel do
+acento são os mesmos, muda a luminosidade que o contraste
+exige). Pilha de fontes **só do sistema**, serifa de livro:
+`"Iowan Old Style", "Palatino Linotype", "Book Antiqua",
+Palatino, Georgia, serif` — nenhuma hospedada, nenhuma
+chamada externa. Coluna de **38rem** (a mais estreita da
+galeria, a de livro), entrelinha **1.8** (a mais generosa),
+`padding` 1.25rem, `block-gap` 2rem, `paragraph-gap` 1rem.
+
+**Extensão mínima do modelo de variáveis.** O modelo atual
+não tinha como expressar dois traços do Caderno, e os dois
+entram como variáveis novas com fallback que **não muda os
+temas existentes**:
+
+- `--trama-heading-caps`: lida pela folha estrutural em
+  `h1, h2, h3 { font-variant-caps: var(--trama-heading-caps,
+  normal) }`. Só o Caderno a declara (`small-caps`, o
+  versalete dos títulos); os demais temas seguem em `normal`
+  pelo fallback, sem declarar nada.
+- `--trama-rule`: a cor do fio fino entre posts, lida pela
+  folha estrutural em `article + article { border-top: 1px
+  solid var(--trama-rule, transparent) }`. O Caderno declara
+  `#d9d2c2` na clara e `#3d382f` na escura (fio decorativo,
+  não é texto — não entra na conta do AA); os demais temas
+  ficam com o fio transparente pelo fallback (o separador
+  estrutural compartilhado é frente do #127; quando ele
+  pousar, esta variável é a pele que o colore aqui).
+
+**Acessibilidade medida (R2 do #108).** Contraste calculado
+pela fórmula WCAG 2.x sobre as variáveis registradas, nas
+duas variantes, incluindo a sindicação (mistura a 75%):
+
+| tema/variante | texto/fundo | link/fundo | sindicação/fundo |
+|---|---|---|---|
+| Caderno clara | 18.52 | 10.02 | 8.30 |
+| Caderno escura | 14.91 | 8.02 | 8.74 |
+
+Tudo acima do AA (4.5) com margem. A suíte do adapter
+recomputa estas razões a partir das variáveis do registro e
+falha abaixo de 4.5 — com o Caderno, as variantes hex
+medidas passam de 5 para 7.
+
 ### Escolha por tenant (Decisão 3 do #108)
 
 - A palavra final é a **escolha da operadora no painel web**

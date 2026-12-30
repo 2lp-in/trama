@@ -167,16 +167,74 @@ fn renderizar_sem_tema_declarado_e_renderizar_o_da_casa() {
 
 #[test]
 fn galeria_da_fase_1_tem_casa_mare_e_mata_nesta_ordem() {
-    // Decisão 6 do #108 + SPEC-039 (ciclo B): a galeria inicial
-    // fecha com os três temas, na ordem em que o painel lista.
+    // Decisão 6 do #108 + SPEC-039 (ciclo B) e o #128: a
+    // galeria lista casa, Maré, Mata e Caderno, nesta ordem.
     let ids: Vec<&str> = gallery().iter().map(|tema| tema.id).collect();
-    assert_eq!(ids, ["casa", "mare", "mata"]);
+    assert_eq!(ids, ["casa", "mare", "mata", "caderno"]);
     let mare = theme_by_id("mare").expect("a galeria tem o tema Maré");
     let mata = theme_by_id("mata").expect("a galeria tem o tema Mata");
+    let caderno = theme_by_id("caderno").expect("a galeria tem o tema Caderno");
     assert_eq!(mare.name, "Maré");
     assert_eq!(mata.name, "Mata");
+    assert_eq!(caderno.name, "Caderno");
     assert_eq!(resolve_theme(Some("mare")), mare);
     assert_eq!(resolve_theme(Some("mata")), mata);
+    assert_eq!(resolve_theme(Some("caderno")), caderno);
+}
+
+#[test]
+fn caderno_tem_as_paletas_e_metricas_da_spec_039() {
+    let caderno = theme_by_id("caderno").unwrap();
+    // Serifa de livro, só do sistema; nenhuma fonte externa.
+    let fonte = efetiva(caderno, false, "--trama-font").unwrap();
+    assert!(fonte.contains("Iowan Old Style"), "{fonte}");
+    assert!(fonte.contains("Palatino"), "{fonte}");
+    assert!(fonte.contains("serif"), "{fonte}");
+    // A coluna de livro e a entrelinha mais generosa da galeria.
+    assert_eq!(efetiva(caderno, false, "--trama-width"), Some("38rem"));
+    assert_eq!(efetiva(caderno, false, "--trama-line-height"), Some("1.8"));
+    // Papel branco de verdade, tinta preta, um acento só: o
+    // carmim de editor, que é a cor do link.
+    assert_eq!(efetiva(caderno, false, "--trama-bg"), Some("#ffffff"));
+    assert_eq!(efetiva(caderno, false, "--trama-fg"), Some("#16130e"));
+    assert_eq!(efetiva(caderno, false, "--trama-link"), Some("#7f1d1d"));
+    // Papel escuro com tinta clara; o mesmo carmim, aclarado
+    // pelo contraste (SPEC-039).
+    assert_eq!(efetiva(caderno, true, "--trama-bg"), Some("#171512"));
+    assert_eq!(efetiva(caderno, true, "--trama-fg"), Some("#ede8dc"));
+    assert_eq!(efetiva(caderno, true, "--trama-link"), Some("#e39a87"));
+    // Versalete nos títulos e fio fino entre posts: as duas
+    // variáveis novas do modelo, só dele na galeria.
+    assert_eq!(
+        efetiva(caderno, false, "--trama-heading-caps"),
+        Some("small-caps")
+    );
+    assert_eq!(efetiva(caderno, false, "--trama-rule"), Some("#d9d2c2"));
+    assert_eq!(efetiva(caderno, true, "--trama-rule"), Some("#3d382f"));
+    for tema in gallery() {
+        if tema.id != "caderno" {
+            assert_eq!(
+                tema.variable(false, "--trama-heading-caps"),
+                None,
+                "{} não declara versalete: vale o fallback normal",
+                tema.id
+            );
+        }
+    }
+    // A folha estrutural lê as variáveis novas com fallback.
+    let css = caderno.css();
+    assert!(
+        css.contains("font-variant-caps: var(--trama-heading-caps, normal)"),
+        "{css}"
+    );
+    assert!(
+        css.contains("border-top: 1px solid var(--trama-rule, transparent)"),
+        "{css}"
+    );
+    // Zero chamadas externas na folha.
+    for proibido in ["@import", "url(", "http://", "https://"] {
+        assert!(!css.contains(proibido), "folha com {proibido}: {css}");
+    }
 }
 
 /// O valor vigente de uma variável numa variante: a escura
@@ -311,9 +369,10 @@ fn contraste_aa_nas_duas_variantes_de_todo_tema_com_cores_hex() {
             );
         }
     }
-    // A conta não pode passar em silêncio: casa escura, Maré e
-    // Mata nas duas variantes são hex e entram — 5 medições.
-    assert_eq!(medidas, 5, "variantes hex medidas: {medidas}");
+    // A conta não pode passar em silêncio: casa escura, Maré,
+    // Mata e Caderno nas duas variantes são hex e entram —
+    // 7 medições.
+    assert_eq!(medidas, 7, "variantes hex medidas: {medidas}");
 }
 
 #[test]
@@ -326,7 +385,7 @@ fn html_identico_entre_casa_mare_e_mata() {
     let pagina_casa =
         render_entry_page_with_theme(&profile(), &entry("ola"), &[], &[], &JoajuRenderer, casa)
             .unwrap();
-    for id in ["mare", "mata"] {
+    for id in ["mare", "mata", "caderno"] {
         let tema = theme_by_id(id).unwrap();
         let home = render_home_with_theme(&profile(), &entradas, &JoajuRenderer, tema);
         assert_ne!(home, home_casa, "a pele do {id} muda a folha");
