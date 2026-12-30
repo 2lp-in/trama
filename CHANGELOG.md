@@ -8,6 +8,29 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
 
 ### Adicionado
 
+- Tema **Diário** (#139, SPEC-039): quinto tema da galeria e o
+  clássico por tipo de post — batizado pela operadora, é o blog
+  da era inicial dos blogs: lista sincera em ordem cronológica,
+  pilha sans da era (Lucida Grande/Verdana), coluna de 40rem,
+  entrelinha 1.7 e o azul clássico de link `#21759b` (clara;
+  fundo `#fcfcfa`, texto `#191919` a 17.12:1, link a 5.01:1;
+  escura `#0f141a`/`#e8ebee` a 15.46:1, link `#7fb6d9` a
+  8.45:1 — contraste AA medido nas duas variantes). Junto
+  nascem duas peças da base: a **classe por tipo de entrada**
+  (`entry--note`, `entry--article`, `entry--photo`,
+  `entry--reply`, `entry--like`, `entry--repost`,
+  `entry--bookmark`) carimbada na lista e na página, adicional
+  às classes mf2; e o bloco **`reply-context`**, que nomeia o
+  elo `u-in-reply-to` quando a entrada é resposta com alvo.
+  Os temas ganham ainda o campo de **regras próprias**
+  (`extra_css`), emitido depois da folha estrutural e limitado
+  às classes da base — nos temas anteriores o bloco é vazio e
+  a folha emitida é idêntica à de antes. Só o Diário fala por
+  tipo: article com título grande em serifa e resumo em
+  destaque; note direta, corpo levemente maior; photo ocupando
+  a coluna e sangrando até a borda na página própria; reply
+  com o contexto em cartão; like/repost/bookmark como linhas
+  curtas na lista e permalink mínimo na página.
 - Reações da página da entrada agrupadas por tipo em `<details>`
   (#124, SPEC-004 §6.3): o bloco de reações deixa a lista corrida
   única e passa a um `<details class="reactions-group">` por tipo
