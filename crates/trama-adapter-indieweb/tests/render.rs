@@ -559,7 +559,7 @@ fn reacoes_agrupadas_por_tipo_em_details_com_contadores() {
     );
     // mf2 intacto dentro dos grupos: 16 reações, um só h-entry.
     assert_eq!(html.matches("u-comment h-cite").count(), 16, "{html}");
-    assert_eq!(html.matches("h-entry").count(), 1, "{html}");
+    assert_eq!(html.matches("class=\"h-entry\"").count(), 1, "{html}");
     // Sem JavaScript.
     assert!(!html.contains("<script"), "{html}");
 }
