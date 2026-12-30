@@ -21,6 +21,13 @@ pub struct Theme {
     pub light: &'static [(&'static str, &'static str)],
     /// Variáveis da variante escura: só o que muda da clara.
     pub dark: &'static [(&'static str, &'static str)],
+    /// Regras próprias do tema (#139, SPEC-039): bloco CSS do
+    /// próprio tema, emitido depois da folha estrutural. Vazio
+    /// nos temas de pura pele; o Diário o usa pro tratamento
+    /// por tipo de entrada. As regras só miram as classes da
+    /// base (mf2, `entry--*` e componentes nomeados) — tema
+    /// nenhum emite HTML nem recurso externo.
+    pub extra_css: &'static str,
 }
 
 impl Theme {
@@ -45,6 +52,7 @@ impl Theme {
         }
         out.push_str("  }\n}\n");
         out.push_str(STRUCTURAL_CSS);
+        out.push_str(self.extra_css);
         out
     }
 }
@@ -107,6 +115,7 @@ const CASA: Theme = Theme {
         ("--trama-link", "#8ab4f8"),
         ("--trama-separator", "1px solid #4a505c"),
     ],
+    extra_css: "",
 };
 
 /// Maré: o tema da Blau (SPEC-039, ciclo B do #117) — azuis
@@ -142,6 +151,7 @@ const MARE: Theme = Theme {
         ("--trama-link", "#ffb35c"),
         ("--trama-separator", "1px solid #2e5a7a"),
     ],
+    extra_css: "",
 };
 
 /// Mata: o terceiro tema da galeria (SPEC-039, ciclo B do
@@ -174,6 +184,7 @@ const MATA: Theme = Theme {
         ("--trama-link", "#93d99a"),
         ("--trama-separator", "1px solid #356b45"),
     ],
+    extra_css: "",
 };
 
 /// Caderno: o quarto tema da galeria (SPEC-039, #128) — a
@@ -219,12 +230,75 @@ const CADERNO: Theme = Theme {
         ("--trama-rule", "#3d382f"),
         ("--trama-separator", "1px solid #3d382f"),
     ],
+    extra_css: "",
+};
+
+/// As regras próprias do Diário (#139): o tratamento por
+/// tipo de entrada, sobre as classes que a base carimba
+/// (`entry--*`) e o bloco de contexto do reply. A lista segue
+/// sincera — ordem cronológica, sem grade nem destaque —; o
+/// que muda é a apresentação de cada tipo: artigo com título
+/// de artigo, foto que domina a página, reply com o contexto
+/// em destaque e like/repost/bookmark como linhas curtas.
+const DIARIO_CSS: &str = "\
+.entry--article h1.p-name { font-family: Georgia, \"Times New Roman\", serif; \
+font-size: 2.1em; line-height: 1.15; }
+.entry--article .p-summary { font-size: 1.12em; }
+.entry--note .e-content { font-size: 1.06em; }
+.entry--photo img.u-photo { width: 100%; }
+main:not(.h-feed) .entry--photo img.u-photo { \
+width: calc(100% + 2 * var(--trama-padding)); max-width: none; \
+margin-left: calc(-1 * var(--trama-padding)); }
+.reply-context { border-left: 3px solid var(--trama-link); \
+padding-left: var(--trama-paragraph-gap); font-size: 0.95em; opacity: 0.9; }
+.h-feed .entry--like, .h-feed .entry--repost, .h-feed .entry--bookmark { \
+font-size: 0.925em; margin-block: 0.75rem; }
+";
+
+/// Diário: o quinto tema da galeria (#139, SPEC-039),
+/// batizado pela Lumen — o blog clássico por tipo de post,
+/// piloto dos temas complexos. Pilha sans da era (Lucida
+/// Grande/Verdana), coluna de 40rem, entrelinha 1.7, respiro
+/// generoso entre blocos e o azul clássico de link `#21759b`
+/// na clara (5.01:1 sobre o fundo); na escura, fundo azulado
+/// profundo e o link aclarado `#7fb6d9` (8.45:1) — paletas
+/// medidas registradas na SPEC-039. É o primeiro tema a
+/// falar a língua por tipo (`extra_css`), sem tocar na
+/// estrutura: a pele ganhou sintaxe, não estrutura.
+const DIARIO: Theme = Theme {
+    id: "diario",
+    name: "Diário",
+    description: "O blog clássico por tipo de post: lista sincera em \
+                  ordem cronológica, artigo com título de artigo, foto \
+                  que domina a página e curtidas como linhas curtas.",
+    light: &[
+        (
+            "--trama-font",
+            "\"Lucida Grande\", \"Lucida Sans Unicode\", Verdana, system-ui, sans-serif",
+        ),
+        ("--trama-width", "40rem"),
+        ("--trama-line-height", "1.7"),
+        ("--trama-padding", "1.25rem"),
+        ("--trama-block-gap", "2rem"),
+        ("--trama-paragraph-gap", "0.9rem"),
+        ("--trama-bg", "#fcfcfa"),
+        ("--trama-fg", "#191919"),
+        ("--trama-link", "#21759b"),
+        ("--trama-separator", "1px solid #c9cfd6"),
+    ],
+    dark: &[
+        ("--trama-bg", "#0f141a"),
+        ("--trama-fg", "#e8ebee"),
+        ("--trama-link", "#7fb6d9"),
+        ("--trama-separator", "1px solid #33424f"),
+    ],
+    extra_css: DIARIO_CSS,
 };
 
 /// A galeria de temas embutidos, na ordem em que o painel a
-/// lista: da casa, Maré, Mata e Caderno (Decisão 6 do #108 e
-/// o #128).
-const GALLERY: &[Theme] = &[CASA, MARE, MATA, CADERNO];
+/// lista: da casa, Maré, Mata, Caderno e Diário (Decisão 6 do
+/// #108, o #128 e o #139).
+const GALLERY: &[Theme] = &[CASA, MARE, MATA, CADERNO, DIARIO];
 
 /// A galeria de temas embutidos.
 pub fn gallery() -> &'static [Theme] {

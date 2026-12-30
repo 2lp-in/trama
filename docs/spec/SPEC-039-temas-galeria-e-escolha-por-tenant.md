@@ -265,6 +265,106 @@ variável (com fallback) e o respiro. A fronteira em si — 3
 temas × clara/escura × desktop/celular — é conferida na
 inspeção visual das páginas servidas, fora da suíte.
 
+### Classes por tipo de entrada e o tema Diário (ticket #139, 2026-12-30)
+
+Decisão da Lumen: o piloto dos "temas mais complexos" não é a
+pele ousada — é o **blog clássico da era inicial do WordPress**
+(a era Kubrick): um tema bonito, **lista sincera** em ordem
+cronológica e **um tipo de página para cada tipo de post**, no
+espírito dos templates por tipo e dos *post formats*. Hoje os
+7 tipos da fatia (note, article, photo, reply, like, repost,
+bookmark) se apresentam todos iguais, na lista e na página.
+
+**Vocabulário na base.** Como o separador do #127, a língua
+nasce na estrutura, não no tema:
+
+- `render_entry_fragment` carimba a classe do tipo ao lado da
+  mf2: `<article class="h-entry entry--photo">`, com o tipo de
+  `EntryType::as_str` (`entry--note`, `entry--article`,
+  `entry--photo`, `entry--reply`, `entry--like`,
+  `entry--repost`, `entry--bookmark` — e os demais tipos do
+  modelo, pela mesma derivação genérica). Vale na lista e na
+  página própria, porque os dois reusam o fragmento.
+- As classes são **adicionais**: nenhuma mf2 muda, sai ou é
+  substituída (R1 segue valendo — fora o `<style>`, o HTML é
+  idêntico entre temas; a classe é da estrutura, igual pra
+  todos).
+- Os temas atuais **não** estilizam as classes novas: a
+  apresentação deles é byte a byte a de hoje. A folha
+  estrutural compartilhada **não** ganha regras por tipo —
+  regra por tipo na folha única mudaria todos os temas, e
+  tratamento por tipo é escolha de cada tema.
+
+**O bloco de contexto do reply nasce na base.** Hoje o alvo
+de qualquer interação é um `<p>` solto no fluxo ("Em resposta
+a:", "Curtiu:", …), igual para todos os tipos. Para o reply,
+o alvo é o contexto da conversa e precisa de um gancho
+próprio: quando a entrada é `reply` e tem alvo, os elos
+`u-in-reply-to` vão dentro de `<div class="reply-context">`.
+Nenhuma mf2 nova nasce (a mf2 segue no `<a>` interno); like,
+repost e bookmark mantêm a linha simples — a linha **é** a
+apresentação deles. Recusado: embutir o conteúdo do alvo
+(buscar o post respondido e citá-lo) — o render é puro e sem
+rede; o bloco é só o elo, como já era, agora com nome.
+
+**Tema ganha regras próprias.** Evolução medida do "tema é só
+pele": o `Theme` ganha um bloco de **regras próprias do tema**
+(`extra_css`), emitido depois da folha estrutural. Nos temas
+atuais o bloco é vazio e a folha emitida é idêntica à de
+hoje. As regras de um tema só podem mirar as classes da base
+(mf2, classes por tipo e componentes nomeados como
+`reply-context`, `page-footer`, `reactions`): nada de HTML
+novo, recurso externo ou JavaScript. É o mínimo de
+complexidade que o piloto pede — a pele ganha sintaxe, não
+estrutura.
+
+**O tema Diário** (id `diario`, 5º da galeria; batizado pela
+Lumen em 2026-12-30 — o desenho nasceu com o slug provisório
+`classico`, aposentado no batismo):
+
+- Identidade: o blog clássico — pilha sans da era
+  (`"Lucida Grande", "Lucida Sans Unicode", Verdana,
+  system-ui, sans-serif`), coluna de 40rem, entrelinha 1.7,
+  respiro generoso entre blocos (2rem) e o azul clássico de
+  link `#21759b` na variante clara.
+- Paletas **medidas** (WCAG 2.x, a conta da suíte do
+  adapter): clara — fundo `#fcfcfa`, texto `#191919`
+  (17.12:1), link `#21759b` (5.01:1), sindicação a 75%
+  (7.62:1); escura — fundo `#0f141a`, texto `#e8ebee`
+  (15.46:1), link `#7fb6d9` (8.45:1), sindicação a 75%
+  (8.99:1). Separador nas duas variantes, como manda o
+  contrato do #127: `1px solid #c9cfd6` na clara,
+  `1px solid #33424f` na escura.
+- Tratamentos por tipo, nas regras próprias dele:
+  - **article** — título `p-name` grande (2.1em, serifa
+    Georgia) e `p-summary` em destaque: página de artigo.
+  - **note** — texto direto, corpo levemente maior: a nota
+    é a unidade básica do rio.
+  - **photo** — a foto ocupa a coluna inteira na lista; na
+    página própria, **sangra até a borda** do respiro da
+    página (`width: calc(100% + 2 * var(--trama-padding))`,
+    `max-width: none`, margem negativa): a foto domina a
+    página, legenda e reações quietas embaixo.
+  - **reply** — o `.reply-context` vira cartão de contexto:
+    fio à esquerda na cor do link, recuo e corpo levemente
+    reduzido.
+  - **like / repost / bookmark** — na lista, **linhas
+    curtas**: fonte 0.925em e margens de bloco enxutas,
+    estilo *aside*; na página própria, nenhum adorno — o
+    permalink mínimo é o conteúdo que eles têm.
+- Lista sincera: a ordem é a cronológica que o servidor
+  entrega; nada de grade, herói ou destaque algorítmico.
+
+Aceite do #139: testes do adapter provam a classe de cada um
+dos 7 tipos na lista e na página; o `reply-context` só em
+reply com alvo; a galeria com 5 temas e o Diário no
+contrato inteiro (variáveis, separador nas duas variantes,
+contraste AA entrando na conta da suíte — 9 variantes hex);
+as folhas dos temas atuais sem nenhuma regra `entry--`.
+A conferência visual é a inspeção pré-merge das páginas de
+bancada por tipo (home mista com os 7 tipos + páginas de
+article, photo, reply e like), fora da suíte.
+
 ## Decisões recusadas
 
 - **Rota `/style.css` por tenant** — recusada de novo, pelas

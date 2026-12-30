@@ -340,7 +340,14 @@ pub fn render_entry_fragment(
     reactions: Option<&[UniversalReaction]>,
     renderer: &dyn MarkdownRenderer,
 ) -> String {
-    let mut out = String::from("<article class=\"h-entry\">\n");
+    // #139 (SPEC-039): a classe do tipo vai ao lado da mf2 —
+    // adicional, nunca no lugar dela. É o vocabulário que os
+    // temas usam pra apresentar cada tipo do seu jeito, na
+    // lista e na página (os dois reusam este fragmento).
+    let mut out = format!(
+        "<article class=\"h-entry entry--{}\">\n",
+        entry.entry_type.as_str()
+    );
 
     if let Some(title) = &entry.title {
         out.push_str(&format!(
@@ -356,11 +363,25 @@ pub fn render_entry_fragment(
     }
 
     // Contexto de interação: a que esta entrada responde/curte/reposta/salva.
-    out.push_str(&interaction_links(
-        "u-in-reply-to",
-        "Em resposta a",
-        &entry.interaction.in_reply_to,
-    ));
+    // #139: no reply, o alvo é o contexto da conversa e ganha
+    // o bloco nomeado `reply-context` em volta dos elos — a
+    // mf2 segue no <a> interno; os demais tipos mantêm a
+    // linha simples, que é a apresentação deles.
+    if entry.entry_type == EntryType::Reply && !entry.interaction.in_reply_to.is_empty() {
+        out.push_str("<div class=\"reply-context\">\n");
+        out.push_str(&interaction_links(
+            "u-in-reply-to",
+            "Em resposta a",
+            &entry.interaction.in_reply_to,
+        ));
+        out.push_str("</div>\n");
+    } else {
+        out.push_str(&interaction_links(
+            "u-in-reply-to",
+            "Em resposta a",
+            &entry.interaction.in_reply_to,
+        ));
+    }
     out.push_str(&interaction_links(
         "u-like-of",
         "Curtiu",
