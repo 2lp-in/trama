@@ -185,7 +185,9 @@ const MATA: Theme = Theme {
 /// da galeria —, títulos em versalete e fio fino entre posts
 /// (as variáveis `--trama-heading-caps` e `--trama-rule`, que
 /// só ele declara; os demais temas seguem nos fallbacks da
-/// folha estrutural).
+/// folha estrutural). Como todo tema da galeria (#127), ele
+/// também declara `--trama-separator` nas duas variantes —
+/// o fio fino, na cor do seu `--trama-rule`.
 const CADERNO: Theme = Theme {
     id: "caderno",
     name: "Caderno",
@@ -208,12 +210,14 @@ const CADERNO: Theme = Theme {
         ("--trama-link", "#7f1d1d"),
         ("--trama-heading-caps", "small-caps"),
         ("--trama-rule", "#d9d2c2"),
+        ("--trama-separator", "1px solid #d9d2c2"),
     ],
     dark: &[
         ("--trama-bg", "#171512"),
         ("--trama-fg", "#ede8dc"),
         ("--trama-link", "#e39a87"),
         ("--trama-rule", "#3d382f"),
+        ("--trama-separator", "1px solid #3d382f"),
     ],
 };
 
