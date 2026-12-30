@@ -559,7 +559,11 @@ fn reacoes_agrupadas_por_tipo_em_details_com_contadores() {
     );
     // mf2 intacto dentro dos grupos: 16 reações, um só h-entry.
     assert_eq!(html.matches("u-comment h-cite").count(), 16, "{html}");
-    assert_eq!(html.matches("<article class=\"h-entry").count(), 1, "{html}");
+    assert_eq!(
+        html.matches("<article class=\"h-entry").count(),
+        1,
+        "{html}"
+    );
     // Sem JavaScript.
     assert!(!html.contains("<script"), "{html}");
 }
@@ -649,7 +653,11 @@ fn home_lista_contador_por_entrada_sem_vazar_e_mf2_intacto() {
     assert_eq!(html.matches("reactions-summary").count(), 1, "{html}");
     assert!(html.contains("1 curtidas"), "{html}");
     // mf2 intacto: um h-entry por entrada, nenhum u-comment/h-cite.
-    assert_eq!(html.matches("<article class=\"h-entry").count(), 2, "{html}");
+    assert_eq!(
+        html.matches("<article class=\"h-entry").count(),
+        2,
+        "{html}"
+    );
     assert!(!html.contains("u-comment"), "{html}");
     assert!(!html.contains("h-cite"), "{html}");
 }
@@ -772,8 +780,7 @@ fn entrada_do_tipo(entry_type: EntryType, slug: &str) -> UniversalEntry {
             e.body_markdown = "A legenda da foto.".into();
         }
         EntryType::Reply => {
-            e.interaction.in_reply_to =
-                vec!["https://outra.pessoa/post/original".into()];
+            e.interaction.in_reply_to = vec!["https://outra.pessoa/post/original".into()];
             e.body_markdown = "Concordo, e completo.".into();
         }
         EntryType::Like => {
@@ -785,8 +792,7 @@ fn entrada_do_tipo(entry_type: EntryType, slug: &str) -> UniversalEntry {
             e.body_markdown = String::new();
         }
         EntryType::Bookmark => {
-            e.interaction.bookmark_of =
-                vec!["https://outra.pessoa/post/pra-depois".into()];
+            e.interaction.bookmark_of = vec!["https://outra.pessoa/post/pra-depois".into()];
             e.body_markdown = String::new();
         }
         _ => {}
@@ -834,10 +840,7 @@ fn reply_com_alvo_ganha_bloco_de_contexto_e_os_outros_nao() {
     let inicio = pagina
         .find("<div class=\"reply-context\">")
         .unwrap_or_else(|| panic!("reply sem bloco de contexto: {pagina}"));
-    let fim = pagina[inicio..]
-        .find("</div>")
-        .map(|i| inicio + i)
-        .unwrap();
+    let fim = pagina[inicio..].find("</div>").map(|i| inicio + i).unwrap();
     let bloco = &pagina[inicio..fim];
     assert!(bloco.contains("u-in-reply-to"), "{bloco}");
     assert!(

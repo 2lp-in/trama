@@ -63,6 +63,7 @@ const TEMA_PROVA: Theme = Theme {
         ("--trama-fg", "#f0f0f0"),
         ("--trama-link", "#99ccff"),
     ],
+    extra_css: "",
 };
 
 /// A página sem o bloco da folha: é a estrutura que o R1 manda
@@ -522,10 +523,7 @@ fn diario_tem_as_paletas_e_metricas_da_spec_039() {
     assert!(fonte.contains("Verdana"), "{fonte}");
     assert!(fonte.contains("sans-serif"), "{fonte}");
     assert_eq!(efetiva(diario, false, "--trama-width"), Some("40rem"));
-    assert_eq!(
-        efetiva(diario, false, "--trama-line-height"),
-        Some("1.7")
-    );
+    assert_eq!(efetiva(diario, false, "--trama-line-height"), Some("1.7"));
     assert_eq!(efetiva(diario, false, "--trama-bg"), Some("#fcfcfa"));
     assert_eq!(efetiva(diario, false, "--trama-fg"), Some("#191919"));
     assert_eq!(efetiva(diario, false, "--trama-link"), Some("#21759b"));
