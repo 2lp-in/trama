@@ -215,3 +215,31 @@ Composição do padrão nº 3, nesta ordem:
 - PR atribuído a `lumen`, CI verde no head exato, laudo ph9
   (o laudo e o merge são de depois da inspeção, como nos
   ciclos anteriores).
+
+## Registro lateral (execução)
+
+- **A guarda de prova de vermelho e o nome `profile`:** o alvo
+  de testes do painel chama-se `profile` (arquivo
+  `crates/trama-server/tests/profile.rs`) e a guarda da ph5
+  capturou o nome do alvo como se fosse um teste, recusando a
+  fase — a mesma classe do defeito já ticketado em
+  lumen/cccp#254. Sem `--force`: o helper de fixture foi
+  renomeado (`profile()` → `perfil()`) e o nome cobrado virou
+  um teste de verdade, a jornada `profile()` (cadastra no
+  painel → a home pública reflete rótulos, `u-email` e
+  licença), no precedente da SPEC-035/#105.
+- **A mutação da ph7 neste host:** 73 mutantes no diff. O
+  `cccp mutate` segue montando `cargo mutants --in-diff` sem o
+  arquivo; a mutação manual rodou em shards (`--shard k/5`,
+  0-indexado) porque restarts da VM mataram três rodadas
+  longas no meio — os trechos não alcançados foram verificados
+  manualmente, mutante a mutante, com a suíte do alvo.
+  Resultado final: **72 pegos, 1 inviável** (o `Some(Default)`
+  de `ProfileValues`, que não compila — a struct não tem
+  `Default`), **0 sobreviventes**. Os sobreviventes das
+  primeiras rodadas eram todos de cobertura, não de desenho:
+  o registro de licenças e a resolução não tinham teste no
+  próprio pacote, o render não exercitava e-mail inválido, a
+  decomposição do painel só era testada com o site primeiro
+  na lista e o `selected` da licença vigente não era
+  asserido — todos ganharam testes dedicados na ph7.

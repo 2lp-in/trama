@@ -31,6 +31,24 @@ Todas as mudanças relevantes deste projeto serão registradas aqui, no formato
   a coluna e sangrando até a borda na página própria; reply
   com o contexto em cartão; like/repost/bookmark como linhas
   curtas na lista e permalink mínimo na página.
+- Cabeçalho e rodapé ricos (#141, SPEC-040): o cabeçalho público
+  vira um h-card completo — foto (`u-photo`) ao lado do nome, a
+  bio inteira (`p-note`) e os links `rel="me"` rotulados, com o
+  e-mail como `u-email` — e o rodapé de toda página ganha a
+  licença vigente do conteúdo, com link oficial da Creative
+  Commons, e o colofão "Publicado com Trama" linkado pro site
+  oficial. Os padrões da casa definidos pela operadora: licença
+  **CC BY-SA 4.0**, slots sugeridos **Site principal** e
+  **Fediverso** (lista livre de links rotulados além deles) e o
+  rodapé nome/handle · Atom · JSON Feed · licença · colofão, sem
+  "desde". O cadastro é por tenant no novo painel **Perfil**
+  (`/admin/profile`): links e e-mail moram no perfil do actor (a
+  mesma fonte dos attachments do actor ActivityPub) e a licença
+  nas `tenant_settings`, no registro fechado da casa (as seis CC,
+  CC0 e direitos reservados) — sem migração de esquema. A
+  validação é estrita e atômica: formulário inválido não grava
+  nada. O que estiver vazio é omitido limpo; nenhum JavaScript é
+  exigido.
 - Reações da página da entrada agrupadas por tipo em `<details>`
   (#124, SPEC-004 §6.3): o bloco de reações deixa a lista corrida
   única e passa a um `<details class="reactions-group">` por tipo

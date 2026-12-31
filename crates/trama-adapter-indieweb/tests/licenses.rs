@@ -40,7 +40,10 @@ fn registro_tem_a_familia_cc_o_cc0_e_reservados_com_ids_unicos() {
 #[test]
 fn deeds_sao_as_urls_oficiais_da_creative_commons() {
     for (id, url) in [
-        ("cc0-1.0", "https://creativecommons.org/publicdomain/zero/1.0/"),
+        (
+            "cc0-1.0",
+            "https://creativecommons.org/publicdomain/zero/1.0/",
+        ),
         ("cc-by-4.0", "https://creativecommons.org/licenses/by/4.0/"),
         (
             "cc-by-sa-4.0",

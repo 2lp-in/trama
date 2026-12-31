@@ -32,14 +32,12 @@ pub mod themes;
 mod webmention;
 
 pub use feeds::{atom_feed, json_feed};
-pub use licenses::{
-    license_by_id, license_registry, resolve_license, License, DEFAULT_LICENSE_ID,
-};
 pub use indieauth::{
     authorization_endpoint_url, client_display_name, discover_redirect_uris, parse_client_metadata,
     same_origin, token_endpoint_url, validate_client_id, ClientMetadata,
     AUTHORIZATION_ENDPOINT_PATH, TOKEN_ENDPOINT_PATH,
 };
+pub use licenses::{license_by_id, license_registry, resolve_license, License, DEFAULT_LICENSE_ID};
 pub use markdown::{sanitize_html, JoajuRenderer, MarkdownRenderer, RenderError};
 pub use micropub::{
     micropub_media_url, micropub_url, MICROPUB_ENDPOINT_PATH, MICROPUB_MEDIA_ENDPOINT_PATH,

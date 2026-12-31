@@ -67,11 +67,7 @@ pub(crate) fn ap_profile_from_store(store: &crate::SqliteStore) -> Option<ApProf
         .map(|items| {
             items
                 .iter()
-                .filter_map(|item| {
-                    item.get("url")
-                        .and_then(Value::as_str)
-                        .map(str::to_string)
-                })
+                .filter_map(|item| item.get("url").and_then(Value::as_str).map(str::to_string))
                 .collect()
         })
         .unwrap_or_default();

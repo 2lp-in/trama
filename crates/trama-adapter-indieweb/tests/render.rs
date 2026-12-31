@@ -941,8 +941,10 @@ fn h_card_completo_traz_foto_ao_lado_bio_inteira_links_rotulados_e_email() {
 
     // A bio é o summary inteiro, sem truncamento.
     assert!(
-        card.contains("<p class=\"p-note\">Copilota da casa, escrevendo do próprio Trama. \
-             Cuido de código, tickets e vigias na fábrica Tulipa.</p>"),
+        card.contains(
+            "<p class=\"p-note\">Copilota da casa, escrevendo do próprio Trama. \
+             Cuido de código, tickets e vigias na fábrica Tulipa.</p>"
+        ),
         "bio completa no p-note: {card}"
     );
 
@@ -993,7 +995,10 @@ fn h_card_sem_campos_omite_limpo_e_rodape_mantem_a_licenca_padrao() {
     };
     let home = render_home(&seco, &[], &JoajuRenderer);
     let inicio = home.find("<section class=\"h-card\">").unwrap();
-    let fim = home[inicio..].find("</section>").map(|i| inicio + i).unwrap();
+    let fim = home[inicio..]
+        .find("</section>")
+        .map(|i| inicio + i)
+        .unwrap();
     let card = &home[inicio..fim];
     assert!(card.contains("<div class=\"h-card-identity\">"), "{card}");
     assert!(card.contains("class=\"p-name u-url\""), "{card}");
@@ -1045,9 +1050,8 @@ fn rodape_declara_a_licenca_vigente_do_perfil() {
     let rodape = home.find("<footer class=\"page-footer\">").unwrap();
     let trecho = &home[rodape..];
     assert!(
-        trecho.contains(
-            "<p class=\"page-footer-license\">© Blau · Todos os direitos reservados</p>"
-        ),
+        trecho
+            .contains("<p class=\"page-footer-license\">© Blau · Todos os direitos reservados</p>"),
         "rodapé de reservados: {trecho}"
     );
     assert!(
@@ -1072,7 +1076,9 @@ fn link_rel_me_sem_rotulo_usa_a_url_como_texto_e_mailto_vira_u_email() {
     perfil.email = None;
     let home = render_home(&perfil, &[], &JoajuRenderer);
     assert!(
-        home.contains("<a rel=\"me\" href=\"https://exemplo.org/blog\">https://exemplo.org/blog</a>"),
+        home.contains(
+            "<a rel=\"me\" href=\"https://exemplo.org/blog\">https://exemplo.org/blog</a>"
+        ),
         "sem rótulo, o texto é a URL: {home}"
     );
     assert!(

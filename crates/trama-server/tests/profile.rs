@@ -206,9 +206,7 @@ async fn home_le_links_rotulados_email_e_licenca_vigente() {
         ],
         "email": "hi@lumen.pink"
     }));
-    store
-        .set_tenant_setting("license", "cc-by-nc-4.0")
-        .unwrap();
+    store.set_tenant_setting("license", "cc-by-nc-4.0").unwrap();
     let addr = serve(store).await;
 
     let home = request(addr, "GET", "/", None, None).await;
@@ -325,7 +323,10 @@ async fn painel_de_perfil_grava_links_email_e_licenca_preservando_o_resto() {
             ("site", "https://lumen.pink"),
             ("fediverso", "https://trama.2lp.in"),
             ("email", "hi@lumen.pink"),
-            ("outros", "GitHub | https://github.com/2lp-in\nhttps://exemplo.org/blog"),
+            (
+                "outros",
+                "GitHub | https://github.com/2lp-in\nhttps://exemplo.org/blog",
+            ),
             ("license", "cc-by-4.0"),
         ])),
     )
