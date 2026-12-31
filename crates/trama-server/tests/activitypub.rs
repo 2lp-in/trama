@@ -92,7 +92,7 @@ async fn rotas_ap_leitura_negotiation_e_outbox() {
             ),
             ap_key_id: Some("https://lumen.pink/ap/actor#main-key".into()),
             ap_key_algorithm: Some("rsa_sha256".into()),
-            extensions: serde_json::json!({"rel_me": ["https://bsky.app/profile/lumen.pink"]}),
+            extensions: serde_json::json!({"rel_me": [{"label": "Bluesky", "url": "https://bsky.app/profile/lumen.pink"}]}),
             updated_at: "2026-12-13T12:00:00Z".into(),
         })
         .unwrap();

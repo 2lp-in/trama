@@ -9,11 +9,33 @@ use trama_core::{
     UniversalEntry, UniversalReaction, Visibility,
 };
 
+use crate::licenses::License;
 use crate::markdown::{escape_attr, escape_text, safe_http_url, sanitize_html, MarkdownRenderer};
 
+/// O site oficial do Trama, destino do link do colofão
+/// ("Publicado com Trama", ticket #141, SPEC-040).
+///
+/// **PENDENTE:** o destino exato está em confirmação com a
+/// Lumen; até lá vale este placeholder — o endereço da
+/// instância de referência da casa. Confirmado o destino, a
+/// troca é só desta linha: nenhum outro ponto do código
+/// conhece a URL.
+pub const TRAMA_OFFICIAL_URL: &str = "https://trama.2lp.in/";
+
+/// Um link `rel="me"` da operadora: a URL e o rótulo que a
+/// apresenta (ticket #141, SPEC-040). Rótulo vazio significa
+/// "a própria URL é o texto" — quem resolve é a renderização.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RelMeLink {
+    pub label: String,
+    pub url: String,
+}
+
 /// Perfil público da operadora, como a página precisa dele. O servidor monta
-/// isto a partir do `actor_profile` do storage; `rel_me` são as contas
-/// vinculadas em outras redes, quando existirem no perfil.
+/// isto a partir do `actor_profile` do storage e das configurações do
+/// tenant: `rel_me` são as contas vinculadas em outras redes, `email` o
+/// endereço público de contato e `license` a licença vigente do conteúdo
+/// (já resolvida, com o padrão da casa aplicado por quem monta).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct OperatorProfile {
     pub handle: String,
@@ -21,7 +43,9 @@ pub struct OperatorProfile {
     pub summary: Option<String>,
     pub avatar_url: Option<String>,
     pub base_url: String,
-    pub rel_me: Vec<String>,
+    pub rel_me: Vec<RelMeLink>,
+    pub email: Option<String>,
+    pub license: License,
 }
 
 impl OperatorProfile {
@@ -162,8 +186,8 @@ fn render_h_card(profile: &OperatorProfile) -> String {
             escape_text(summary)
         ));
     }
-    for url in &profile.rel_me {
-        if let Some(url) = safe_http_url(url) {
+    for link in &profile.rel_me {
+        if let Some(url) = safe_http_url(&link.url) {
             out.push_str(&format!(
                 "<a rel=\"me\" href=\"{}\">{}</a>\n",
                 escape_attr(url),

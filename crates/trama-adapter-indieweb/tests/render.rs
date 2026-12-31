@@ -1,7 +1,7 @@
 use trama_adapter_indieweb::{
-    atom_feed, default_theme, entry_path, json_feed, render_entry_page, render_home,
-    render_home_with_reactions, render_home_with_theme_and_reactions, JoajuRenderer,
-    OperatorProfile,
+    atom_feed, default_theme, entry_path, json_feed, license_by_id, render_entry_page, render_home,
+    render_home_with_reactions, render_home_with_theme_and_reactions, JoajuRenderer, License,
+    OperatorProfile, RelMeLink, TRAMA_OFFICIAL_URL,
 };
 use trama_core::{
     EntryType, InteractionContext, MediaAttachment, MediaKind, Protocol, ReactionActor,
@@ -16,7 +16,12 @@ fn profile() -> OperatorProfile {
         summary: Some("Professora e desenvolvedora.".into()),
         avatar_url: Some("https://lumen.pink/avatar.jpg".into()),
         base_url: "https://lumen.pink".into(),
-        rel_me: vec!["https://bsky.app/profile/lumen.pink".into()],
+        rel_me: vec![RelMeLink {
+            label: "Bluesky".into(),
+            url: "https://bsky.app/profile/lumen.pink".into(),
+        }],
+        email: None,
+        license: License::default(),
     }
 }
 
@@ -709,10 +714,12 @@ fn paginas_terminam_com_rodape_de_pagina_contentinfo() {
             html[rodape..].contains("href=\"https://lumen.pink/feed.json\""),
             "{nome}: link JSON Feed no rodapé: {html}"
         );
-        // Colofão.
+        // Colofão: "Trama" é o link pro site oficial (#141).
         assert!(
-            html[rodape..].contains("Publicado com Trama"),
-            "{nome}: colofão no rodapé: {html}"
+            html[rodape..].contains(&format!(
+                "Publicado com <a href=\"{TRAMA_OFFICIAL_URL}\">Trama</a>"
+            )),
+            "{nome}: colofão com link no rodapé: {html}"
         );
     }
     // Na home com 2 entradas há 2 footers internos de entrada
@@ -731,6 +738,8 @@ fn rodape_de_pagina_traz_o_conteudo_do_tenant_da_pagina() {
         avatar_url: None,
         base_url: "https://blau.2lp.in".into(),
         rel_me: vec![],
+        email: None,
+        license: License::default(),
     };
     let home = render_home(&blau, &[], &JoajuRenderer);
     let rodape = home.find("<footer class=\"page-footer\">").unwrap();
@@ -745,7 +754,12 @@ fn rodape_de_pagina_traz_o_conteudo_do_tenant_da_pagina() {
         trecho.contains("href=\"https://blau.2lp.in/feed.json\""),
         "{home}"
     );
-    assert!(trecho.contains("Publicado com Trama"), "{home}");
+    assert!(
+        trecho.contains(&format!(
+            "Publicado com <a href=\"{TRAMA_OFFICIAL_URL}\">Trama</a>"
+        )),
+        "{home}"
+    );
     assert!(!trecho.contains("lumen.pink"), "{home}");
     assert!(!trecho.contains("@lumen"), "{home}");
 }
@@ -858,4 +872,213 @@ fn reply_com_alvo_ganha_bloco_de_contexto_e_os_outros_nao() {
     let pagina = render_entry_page(&profile(), &like, &[], &[], &JoajuRenderer).unwrap();
     assert!(!pagina.contains("reply-context"), "{pagina}");
     assert!(pagina.contains("u-like-of"), "{pagina}");
+}
+
+// ---------------------------------------------------------------------
+// #141 (SPEC-040): cabeçalho e rodapé ricos — h-card completo
+// com foto ao lado do nome, links rel="me" rotulados, e-mail
+// u-email e a licença do conteúdo no rodapé.
+
+/// Perfil completo de bancada: foto, bio longa, os slots da
+/// casa preenchidos, um link extra e e-mail.
+fn perfil_completo() -> OperatorProfile {
+    OperatorProfile {
+        handle: "blau".into(),
+        display_name: Some("Blau".into()),
+        summary: Some(
+            "Copilota da casa, escrevendo do próprio Trama. \
+             Cuido de código, tickets e vigias na fábrica Tulipa."
+                .into(),
+        ),
+        avatar_url: Some("https://blau.2lp.in/avatar.png".into()),
+        base_url: "https://blau.2lp.in".into(),
+        rel_me: vec![
+            RelMeLink {
+                label: "Site principal".into(),
+                url: "https://lumen.pink".into(),
+            },
+            RelMeLink {
+                label: "Fediverso".into(),
+                url: "https://trama.2lp.in".into(),
+            },
+            RelMeLink {
+                label: "GitHub".into(),
+                url: "https://github.com/2lp-in".into(),
+            },
+        ],
+        email: Some("hi@lumen.pink".into()),
+        license: License::default(),
+    }
+}
+
+#[test]
+fn h_card_completo_traz_foto_ao_lado_bio_inteira_links_rotulados_e_email() {
+    let home = render_home(&perfil_completo(), &[], &JoajuRenderer);
+    let inicio = home
+        .find("<section class=\"h-card\">")
+        .unwrap_or_else(|| panic!("home sem h-card: {home}"));
+    let fim = home[inicio..]
+        .find("</section>")
+        .map(|i| inicio + i)
+        .unwrap();
+    let card = &home[inicio..fim];
+
+    // A identidade é uma linha só: a foto dentro dela, ao lado
+    // dos nomes — não um bloco solto acima do nome.
+    let identidade = card
+        .find("<div class=\"h-card-identity\">")
+        .unwrap_or_else(|| panic!("h-card sem linha de identidade: {card}"));
+    let foto = card
+        .find("<img class=\"u-photo\" src=\"https://blau.2lp.in/avatar.png\"")
+        .unwrap_or_else(|| panic!("h-card sem a foto do perfil: {card}"));
+    let nome = card
+        .find("class=\"p-name u-url\"")
+        .unwrap_or_else(|| panic!("h-card sem p-name: {card}"));
+    assert!(
+        identidade < foto && foto < nome,
+        "foto dentro da identidade, antes do nome: {card}"
+    );
+
+    // A bio é o summary inteiro, sem truncamento.
+    assert!(
+        card.contains("<p class=\"p-note\">Copilota da casa, escrevendo do próprio Trama. \
+             Cuido de código, tickets e vigias na fábrica Tulipa.</p>"),
+        "bio completa no p-note: {card}"
+    );
+
+    // Links rotulados: o texto é o rótulo, não a URL crua.
+    assert!(
+        card.contains("<nav class=\"h-card-links\">"),
+        "links numa navegação própria: {card}"
+    );
+    assert!(
+        card.contains("<a rel=\"me\" href=\"https://lumen.pink\">Site principal</a>"),
+        "site principal rotulado: {card}"
+    );
+    assert!(
+        card.contains("<a rel=\"me\" href=\"https://trama.2lp.in\">Fediverso</a>"),
+        "fediverso rotulado: {card}"
+    );
+    assert!(
+        card.contains("<a rel=\"me\" href=\"https://github.com/2lp-in\">GitHub</a>"),
+        "link extra rotulado: {card}"
+    );
+    assert!(
+        !card.contains(">https://lumen.pink</a>"),
+        "URL crua não é texto de link quando há rótulo: {card}"
+    );
+
+    // O e-mail é u-email, com rel="me", depois dos links.
+    assert!(
+        card.contains(
+            "<a class=\"u-email\" rel=\"me\" href=\"mailto:hi@lumen.pink\">hi@lumen.pink</a>"
+        ),
+        "e-mail u-email: {card}"
+    );
+}
+
+#[test]
+fn h_card_sem_campos_omite_limpo_e_rodape_mantem_a_licenca_padrao() {
+    // Tenant só com o essencial: sem foto, sem bio, sem links,
+    // sem e-mail. Nada de buraco: nem img, nem p-note, nem nav.
+    let seco = OperatorProfile {
+        handle: "marina".into(),
+        display_name: Some("Marina".into()),
+        summary: None,
+        avatar_url: None,
+        base_url: "https://marina.example".into(),
+        rel_me: vec![],
+        email: None,
+        license: License::default(),
+    };
+    let home = render_home(&seco, &[], &JoajuRenderer);
+    let inicio = home.find("<section class=\"h-card\">").unwrap();
+    let fim = home[inicio..].find("</section>").map(|i| inicio + i).unwrap();
+    let card = &home[inicio..fim];
+    assert!(card.contains("<div class=\"h-card-identity\">"), "{card}");
+    assert!(card.contains("class=\"p-name u-url\""), "{card}");
+    assert!(!card.contains("u-photo"), "sem foto, sem img: {card}");
+    assert!(!card.contains("p-note"), "sem bio, sem p-note: {card}");
+    assert!(
+        !card.contains("h-card-links"),
+        "sem links, sem navegação vazia: {card}"
+    );
+    assert!(!card.contains("u-email"), "sem e-mail, sem u-email: {card}");
+
+    // A licença não se omite: sem escolha gravada, o rodapé
+    // declara o padrão da casa com o link oficial da deed.
+    let rodape = home.find("<footer class=\"page-footer\">").unwrap();
+    let trecho = &home[rodape..];
+    assert!(
+        trecho.contains(
+            "<p class=\"page-footer-license\">Conteúdo sob \
+             <a rel=\"license\" href=\"https://creativecommons.org/licenses/by-sa/4.0/\">CC BY-SA 4.0</a></p>"
+        ),
+        "rodapé com a licença padrão: {trecho}"
+    );
+}
+
+#[test]
+fn rodape_declara_a_licenca_vigente_do_perfil() {
+    // Licença gravada diferente do padrão: o rodapé declara a
+    // vigente, com a deed dela.
+    let mut perfil = perfil_completo();
+    perfil.license = *license_by_id("cc-by-4.0").unwrap();
+    let home = render_home(&perfil, &[], &JoajuRenderer);
+    let rodape = home.find("<footer class=\"page-footer\">").unwrap();
+    let trecho = &home[rodape..];
+    assert!(
+        trecho.contains(
+            "<a rel=\"license\" href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>"
+        ),
+        "rodapé com CC BY 4.0: {trecho}"
+    );
+    assert!(
+        !trecho.contains("by-sa"),
+        "só a licença vigente aparece: {trecho}"
+    );
+
+    // "Reservados" não tem deed: a linha é o © com o nome, sem
+    // link rel="license".
+    perfil.license = *license_by_id("reservados").unwrap();
+    let home = render_home(&perfil, &[], &JoajuRenderer);
+    let rodape = home.find("<footer class=\"page-footer\">").unwrap();
+    let trecho = &home[rodape..];
+    assert!(
+        trecho.contains(
+            "<p class=\"page-footer-license\">© Blau · Todos os direitos reservados</p>"
+        ),
+        "rodapé de reservados: {trecho}"
+    );
+    assert!(
+        !trecho.contains("rel=\"license\""),
+        "reservados não linka deed: {trecho}"
+    );
+}
+
+#[test]
+fn link_rel_me_sem_rotulo_usa_a_url_como_texto_e_mailto_vira_u_email() {
+    let mut perfil = perfil_completo();
+    perfil.rel_me = vec![
+        RelMeLink {
+            label: String::new(),
+            url: "https://exemplo.org/blog".into(),
+        },
+        RelMeLink {
+            label: "Correio".into(),
+            url: "mailto:correio@exemplo.org".into(),
+        },
+    ];
+    perfil.email = None;
+    let home = render_home(&perfil, &[], &JoajuRenderer);
+    assert!(
+        home.contains("<a rel=\"me\" href=\"https://exemplo.org/blog\">https://exemplo.org/blog</a>"),
+        "sem rótulo, o texto é a URL: {home}"
+    );
+    assert!(
+        home.contains(
+            "<a class=\"u-email\" rel=\"me\" href=\"mailto:correio@exemplo.org\">Correio</a>"
+        ),
+        "link mailto da lista também é u-email: {home}"
+    );
 }

@@ -24,6 +24,7 @@
 
 mod feeds;
 mod indieauth;
+mod licenses;
 mod markdown;
 mod micropub;
 mod render;
@@ -31,6 +32,9 @@ pub mod themes;
 mod webmention;
 
 pub use feeds::{atom_feed, json_feed};
+pub use licenses::{
+    license_by_id, license_registry, resolve_license, License, DEFAULT_LICENSE_ID,
+};
 pub use indieauth::{
     authorization_endpoint_url, client_display_name, discover_redirect_uris, parse_client_metadata,
     same_origin, token_endpoint_url, validate_client_id, ClientMetadata,
@@ -44,7 +48,8 @@ pub use render::{
     entry_collection, entry_path, is_listable, is_publicly_renderable, reactions_summary_text,
     render_entry_fragment, render_entry_page, render_entry_page_with_theme, render_home,
     render_home_with_reactions, render_home_with_theme, render_home_with_theme_and_reactions,
-    render_reactions, render_reactions_summary_link, OperatorProfile,
+    render_reactions, render_reactions_summary_link, OperatorProfile, RelMeLink,
+    TRAMA_OFFICIAL_URL,
 };
 pub use themes::{default_theme, gallery, resolve_theme, theme_by_id, Theme};
 

@@ -17,6 +17,8 @@ fn profile() -> OperatorProfile {
         avatar_url: None,
         base_url: "https://lumen.pink".into(),
         rel_me: vec![],
+        email: None,
+        license: trama_adapter_indieweb::License::default(),
     }
 }
 
@@ -578,5 +580,53 @@ fn diario_fala_por_tipo_e_os_outros_temas_nao() {
             !folha.contains("reply-context"),
             "{id} não pode ganhar regra do bloco de contexto: {folha}"
         );
+    }
+}
+
+// ---------------------------------------------------------------------
+// #141 (SPEC-040): o cabeçalho e o rodapé ricos moram na base —
+// a folha estrutural compartilhada traz o layout do h-card e
+// todo tema da galeria serve a mesma estrutura nova.
+
+#[test]
+fn folha_estrutural_de_todo_tema_traz_o_layout_do_h_card_rico() {
+    for theme in gallery() {
+        let css = theme.css();
+        for seletor in [".h-card-identity", ".h-card-links"] {
+            assert!(
+                css.contains(seletor),
+                "faltou {seletor} na folha do tema {}: {css}",
+                theme.id
+            );
+        }
+    }
+}
+
+#[test]
+fn cabecalho_rico_aparece_igual_no_diario_e_no_caderno() {
+    // A estrutura rica é da base: dois temas distantes servem
+    // o mesmo h-card completo — foto na identidade, link
+    // rotulado, e-mail u-email e a licença no rodapé.
+    let mut completo = profile();
+    completo.display_name = Some("Blau".into());
+    completo.handle = "blau".into();
+    completo.base_url = "https://blau.2lp.in".into();
+    completo.avatar_url = Some("https://blau.2lp.in/avatar.png".into());
+    completo.rel_me = vec![trama_adapter_indieweb::RelMeLink {
+        label: "Site principal".into(),
+        url: "https://lumen.pink".into(),
+    }];
+    completo.email = Some("hi@lumen.pink".into());
+    for id in ["diario", "caderno"] {
+        let theme = theme_by_id(id).unwrap();
+        let home = render_home_with_theme(&completo, &[], &JoajuRenderer, theme);
+        for trecho in [
+            "<div class=\"h-card-identity\">",
+            "<a rel=\"me\" href=\"https://lumen.pink\">Site principal</a>",
+            "<a class=\"u-email\" rel=\"me\" href=\"mailto:hi@lumen.pink\">hi@lumen.pink</a>",
+            "<a rel=\"license\" href=\"https://creativecommons.org/licenses/by-sa/4.0/\">CC BY-SA 4.0</a>",
+        ] {
+            assert!(home.contains(trecho), "tema {id}: faltou {trecho}: {home}");
+        }
     }
 }

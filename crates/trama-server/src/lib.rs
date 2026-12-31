@@ -133,7 +133,7 @@ use serde::Deserialize;
 use trama_adapter_activitypub::{entry_object, is_publicly_fetchable};
 use trama_adapter_indieweb::{
     atom_feed, json_feed, render_entry_page_with_theme, render_home_with_theme_and_reactions,
-    JoajuRenderer, OperatorProfile, Theme,
+    resolve_license, JoajuRenderer, OperatorProfile, RelMeLink, Theme,
 };
 use trama_storage_sqlite::SqliteStore;
 
@@ -571,6 +571,11 @@ pub fn spawn_ap_delivery(
 /// (SPEC-039).
 pub(crate) const THEME_SETTING_KEY: &str = "theme";
 
+/// A chave da licença de conteúdo nas configurações do
+/// tenant (SPEC-040): o valor é um id do registro de
+/// licenças do adapter; sem gravação, vale o padrão da casa.
+pub(crate) const LICENSE_SETTING_KEY: &str = "license";
+
 /// O tema vigente do tenant (SPEC-039): a escolha gravada no
 /// banco dele vence o valor inicial do `tenant.toml`; sem
 /// nenhum dos dois — ou com id fora da galeria — vale o tema
@@ -583,8 +588,11 @@ pub(crate) fn tenant_theme(state: &AppState) -> &'static Theme {
 
 fn operator_profile(store: &SqliteStore) -> Option<OperatorProfile> {
     let profile = store.actor_profile().ok()??;
-    // Contas vinculadas moram em extensions.rel_me quando existirem; o
-    // setup ainda não as grava, então a lista nasce vazia sem quebrar nada.
+    // Contas vinculadas moram em extensions.rel_me, na forma
+    // rotulada da SPEC-040 ({"label", "url"}); quem grava é o
+    // painel de perfil. Item sem url utilizável não vira link:
+    // o extensions é um saco JSON sem esquema e a página não
+    // quebra por causa de um item torto.
     let rel_me = profile
         .extensions
         .get("rel_me")
@@ -592,10 +600,39 @@ fn operator_profile(store: &SqliteStore) -> Option<OperatorProfile> {
         .map(|items| {
             items
                 .iter()
-                .filter_map(|item| item.as_str().map(str::to_string))
+                .filter_map(|item| {
+                    let url = item.get("url")?.as_str()?.trim().to_string();
+                    if url.is_empty() {
+                        return None;
+                    }
+                    let label = item
+                        .get("label")
+                        .and_then(|label| label.as_str())
+                        .map(str::trim)
+                        .filter(|label| !label.is_empty())
+                        .unwrap_or(&url)
+                        .to_string();
+                    Some(RelMeLink { label, url })
+                })
                 .collect()
         })
         .unwrap_or_default();
+    let email = profile
+        .extensions
+        .get("email")
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|email| !email.is_empty())
+        .map(str::to_string);
+    // A licença vigente sai resolvida daqui: o render recebe a
+    // decisão pronta e não conhece tenant_settings (SPEC-040).
+    let license = resolve_license(
+        store
+            .tenant_setting(LICENSE_SETTING_KEY)
+            .ok()
+            .flatten()
+            .as_deref(),
+    );
     Some(OperatorProfile {
         handle: profile.handle,
         display_name: profile.display_name,
@@ -603,6 +640,8 @@ fn operator_profile(store: &SqliteStore) -> Option<OperatorProfile> {
         avatar_url: profile.avatar_url,
         base_url: profile.base_url,
         rel_me,
+        email,
+        license,
     })
 }
 

@@ -56,6 +56,25 @@ pub(crate) fn ap_profile_from_store(store: &crate::SqliteStore) -> Option<ApProf
             })
             .unwrap_or_default()
     };
+    // O rel_me mora em extensions na forma rotulada da
+    // SPEC-040 ({"label", "url"}); pro documento federado vale
+    // só a URL — o rótulo é apresentação da web e os
+    // attachments seguem como sempre foram (decisão da SPEC).
+    let rel_me_urls = profile
+        .extensions
+        .get("rel_me")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    item.get("url")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     Some(ApProfile {
         handle: profile.handle,
         display_name: profile.display_name,
@@ -70,7 +89,7 @@ pub(crate) fn ap_profile_from_store(store: &crate::SqliteStore) -> Option<ApProf
         actor_uri: profile.ap_actor_uri,
         public_key_pem: profile.ap_public_key_pem,
         key_id: profile.ap_key_id,
-        rel_me: strings("rel_me"),
+        rel_me: rel_me_urls,
         also_known_as: strings("also_known_as"),
         manually_approves_followers: profile
             .extensions

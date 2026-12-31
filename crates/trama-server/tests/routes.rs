@@ -59,7 +59,7 @@ async fn rotas_publicas_servem_mf2_feeds_e_404_limpo() {
             ap_public_key_pem: None,
             ap_key_id: None,
             ap_key_algorithm: None,
-            extensions: serde_json::json!({"rel_me": ["https://bsky.app/profile/lumen.pink"]}),
+            extensions: serde_json::json!({"rel_me": [{"label": "Bluesky", "url": "https://bsky.app/profile/lumen.pink"}]}),
             updated_at: "2026-12-13T12:00:00Z".into(),
         })
         .unwrap();
