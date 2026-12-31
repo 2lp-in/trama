@@ -17,7 +17,9 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use rand::rngs::OsRng;
 use rand::RngCore;
 use serde::Deserialize;
-use trama_adapter_indieweb::{entry_collection, AUTHORIZATION_ENDPOINT_PATH};
+use trama_adapter_indieweb::{
+    entry_collection, license_by_id, license_registry, resolve_license, AUTHORIZATION_ENDPOINT_PATH,
+};
 use trama_core::{
     EntryType, EntryValidator, InteractionContext, MediaAttachment, MediaKind, Protocol,
     UniversalEntry, Visibility, RESERVED_SLUGS,
@@ -134,6 +136,7 @@ pub(crate) fn nav() -> &'static str {
      <a href=\"/admin/inbox\">Caixa de reações</a><a href=\"/admin/moderation\">Moderação</a>\
      <a href=\"/admin/health\">Saúde da federação</a>\
      <a href=\"/admin/theme\">Tema</a>\
+     <a href=\"/admin/profile\">Perfil</a>\
      <a href=\"/\">Site público</a></nav>"
 }
 
@@ -1552,6 +1555,346 @@ pub async fn theme_submit(
             .into_response();
     }
     Redirect::to("/admin/theme").into_response()
+}
+
+// ---- Perfil público -------------------------------------------------------
+
+/// Os rótulos dos slots sugeridos da casa (padrão nº 2 do
+/// #141, SPEC-040): a entrada da lista que carrega um deles
+/// volta pro campo próprio do formulário; o resto é lista
+/// livre no textarea.
+const SLOT_SITE: &str = "Site principal";
+const SLOT_FEDIVERSO: &str = "Fediverso";
+
+/// Os valores do formulário de perfil, decompostos do que
+/// está gravado: os slots nos campos próprios, o restante
+/// dos links como pares (rótulo, URL) na ordem, e a licença
+/// vigente já resolvida com a origem nomeada.
+struct ProfileValues {
+    site: String,
+    fediverso: String,
+    email: String,
+    outros: Vec<(String, String)>,
+    license_id: &'static str,
+    license_gravada: bool,
+}
+
+fn profile_values(state: &AppState) -> Option<ProfileValues> {
+    let profile = state.store.actor_profile().ok()??;
+    let mut values = ProfileValues {
+        site: String::new(),
+        fediverso: String::new(),
+        email: String::new(),
+        outros: Vec::new(),
+        license_id: resolve_license(None).id,
+        license_gravada: false,
+    };
+    if let Some(items) = profile
+        .extensions
+        .get("rel_me")
+        .and_then(|value| value.as_array())
+    {
+        for item in items {
+            let Some(url) = item.get("url").and_then(|url| url.as_str()) else {
+                continue;
+            };
+            let label = item
+                .get("label")
+                .and_then(|label| label.as_str())
+                .unwrap_or("");
+            if label == SLOT_SITE && values.site.is_empty() {
+                values.site = url.to_string();
+            } else if label == SLOT_FEDIVERSO && values.fediverso.is_empty() {
+                values.fediverso = url.to_string();
+            } else {
+                values.outros.push((label.to_string(), url.to_string()));
+            }
+        }
+    }
+    if let Some(email) = profile
+        .extensions
+        .get("email")
+        .and_then(|value| value.as_str())
+    {
+        values.email = email.to_string();
+    }
+    let stored = state
+        .store
+        .tenant_setting(crate::LICENSE_SETTING_KEY)
+        .ok()
+        .flatten();
+    values.license_id = resolve_license(stored.as_deref()).id;
+    values.license_gravada = stored
+        .as_deref()
+        .is_some_and(|id| license_by_id(id).is_some());
+    Some(values)
+}
+
+/// URL pública de identidade: http(s) com host de verdade —
+/// o que o formulário aceita pra site, fediverso e links.
+fn valid_public_url(url: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(url) else {
+        return false;
+    };
+    matches!(parsed.scheme(), "http" | "https")
+        && parsed.host_str().is_some_and(|host| !host.is_empty())
+}
+
+/// E-mail bem-formado pro campo próprio: um `@`, domínio com
+/// ponto, nada de espaço nem aspas. É a validação estrita de
+/// escrita da SPEC-040; a de leitura, no render, é outra.
+fn valid_email(address: &str) -> bool {
+    let mut parts = address.split('@');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(local), Some(domain), None) => {
+            !local.is_empty()
+                && domain.contains('.')
+                && !address
+                    .chars()
+                    .any(|c| c.is_whitespace() || c == '"' || c == '<' || c == '>')
+        }
+        _ => false,
+    }
+}
+
+fn profile_invalid(message: &str) -> Response {
+    (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        page(
+            "Perfil inválido",
+            &format!(
+                "<h1>Perfil inválido</h1><p class=\"erro\">{}</p>\
+                 <p><a href=\"/admin/profile\">Voltar ao formulário</a> — nada foi gravado.</p>",
+                esc(message)
+            ),
+        ),
+    )
+        .into_response()
+}
+
+/// GET /admin/profile (SPEC-040): os campos de identidade
+/// pública da operadora — links `rel="me"` com os slots da
+/// casa, e-mail e a licença do conteúdo.
+pub async fn profile_page(
+    Extension(state): Extension<Arc<AppState>>,
+    headers: HeaderMap,
+) -> Response {
+    let (admin, token) = match require_auth(&state, &headers) {
+        Ok(pair) => pair,
+        Err(response) => return response,
+    };
+    let Some(values) = profile_values(&state) else {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            page(
+                "Perfil",
+                "<h1>Perfil ainda não configurado</h1>\
+                 <p>Rode o setup de identidade primeiro.</p>",
+            ),
+        )
+            .into_response();
+    };
+    let outros = values
+        .outros
+        .iter()
+        .map(|(label, url)| {
+            if label.is_empty() {
+                url.clone()
+            } else {
+                format!("{label} | {url}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut options = String::new();
+    for license in license_registry() {
+        let selected = if license.id == values.license_id {
+            " selected"
+        } else {
+            ""
+        };
+        options.push_str(&format!(
+            "<option value=\"{}\"{}>{}</option>",
+            esc(license.id),
+            selected,
+            esc(license.name),
+        ));
+    }
+    let origem = if values.license_gravada {
+        "escolha gravada no painel"
+    } else {
+        "padrão da casa"
+    };
+    let vigente = resolve_license(Some(values.license_id));
+    let body = format!(
+        "{nav}<h1>Perfil público</h1>\
+         <p>As suas outras casas na web e a licença do conteúdo. Os links \
+         aparecem no cabeçalho do site com <code>rel=\"me\"</code> — o elo que \
+         amarra a sua identidade entre sites — e a licença é declarada no \
+         rodapé de todas as páginas.</p>\
+         <form method=\"post\" action=\"/admin/profile\">{csrf}\
+         <label>Site principal\
+         <input type=\"url\" name=\"site\" value=\"{site}\" placeholder=\"https://exemplo.org\"></label>\
+         <label>Fediverso\
+         <input type=\"url\" name=\"fediverso\" value=\"{fediverso}\" placeholder=\"https://instancia.social/@voce\"></label>\
+         <label>E-mail\
+         <input type=\"email\" name=\"email\" value=\"{email}\" placeholder=\"nome@exemplo.org\"></label>\
+         <label>Outros links\
+         <textarea name=\"outros\" rows=\"4\" placeholder=\"Rótulo | https://exemplo.org\">{outros}</textarea></label>\
+         <p>Um link por linha: <code>Rótulo | URL</code> ou só a URL. \
+         E-mail vai no campo próprio, não aqui.</p>\
+         <label>Licença do conteúdo\
+         <select name=\"license\">{options}</select></label>\
+         <p>Licença vigente: <strong>{vigente}</strong> ({origem}).</p>\
+         <button type=\"submit\">Salvar perfil</button></form>",
+        nav = nav(),
+        csrf = csrf_input(&admin, &token),
+        site = esc(&values.site),
+        fediverso = esc(&values.fediverso),
+        email = esc(&values.email),
+        outros = esc(&outros),
+        options = options,
+        vigente = esc(vigente.name),
+        origem = origem,
+    );
+    page("Perfil público", &body).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ProfileForm {
+    csrf: String,
+    #[serde(default)]
+    site: String,
+    #[serde(default)]
+    fediverso: String,
+    #[serde(default)]
+    email: String,
+    #[serde(default)]
+    outros: String,
+    #[serde(default)]
+    license: String,
+}
+
+/// POST /admin/profile: valida o formulário inteiro antes de
+/// gravar qualquer coisa (SPEC-040) — ou tudo é válido, ou
+/// nada muda. Os links são reconstruídos na ordem [site,
+/// fediverso, outros…], o e-mail mora em `extensions.email`
+/// (e some quando o campo esvazia) e a licença vai pra
+/// `tenant_settings`, no molde do tema.
+pub async fn profile_submit(
+    Extension(state): Extension<Arc<AppState>>,
+    headers: HeaderMap,
+    Form(form): Form<ProfileForm>,
+) -> Response {
+    let (admin, token) = match require_auth(&state, &headers) {
+        Ok(pair) => pair,
+        Err(response) => return response,
+    };
+    if let Err(response) = check_csrf(&admin, &token, &form.csrf) {
+        return response;
+    }
+    let site = form.site.trim();
+    if !site.is_empty() && !valid_public_url(site) {
+        return profile_invalid("Site principal: a URL precisa ser http(s) completa.");
+    }
+    let fediverso = form.fediverso.trim();
+    if !fediverso.is_empty() && !valid_public_url(fediverso) {
+        return profile_invalid("Fediverso: a URL precisa ser http(s) completa.");
+    }
+    let email = form.email.trim();
+    if !email.is_empty() && !valid_email(email) {
+        return profile_invalid("E-mail: endereço malformado.");
+    }
+    let mut outros: Vec<(String, String)> = Vec::new();
+    for (indice, linha) in form.outros.lines().enumerate() {
+        let linha = linha.trim();
+        if linha.is_empty() {
+            continue;
+        }
+        let (label, url) = match linha.split_once('|') {
+            Some((label, url)) => (label.trim().to_string(), url.trim()),
+            None => (String::new(), linha),
+        };
+        if url.starts_with("mailto:") {
+            return profile_invalid(&format!(
+                "Outros links, linha {}: e-mail vai no campo E-mail.",
+                indice + 1
+            ));
+        }
+        if !valid_public_url(url) {
+            return profile_invalid(&format!(
+                "Outros links, linha {}: a URL precisa ser http(s) completa.",
+                indice + 1
+            ));
+        }
+        outros.push((label, url.to_string()));
+    }
+    let Some(license) = license_by_id(form.license.trim()) else {
+        return profile_invalid("Licença fora do registro da casa.");
+    };
+
+    let Some(mut profile) = state.store.actor_profile().ok().flatten() else {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            page(
+                "Perfil",
+                "<h1>Perfil ainda não configurado</h1>\
+                 <p>Rode o setup de identidade primeiro.</p>",
+            ),
+        )
+            .into_response();
+    };
+    let mut links: Vec<serde_json::Value> = Vec::new();
+    if !site.is_empty() {
+        links.push(serde_json::json!({"label": SLOT_SITE, "url": site}));
+    }
+    if !fediverso.is_empty() {
+        links.push(serde_json::json!({"label": SLOT_FEDIVERSO, "url": fediverso}));
+    }
+    for (label, url) in &outros {
+        links.push(serde_json::json!({"label": label, "url": url}));
+    }
+    if !profile.extensions.is_object() {
+        profile.extensions = serde_json::json!({});
+    }
+    let extensions = profile.extensions.as_object_mut().unwrap();
+    extensions.insert("rel_me".into(), serde_json::Value::Array(links));
+    if email.is_empty() {
+        extensions.remove("email");
+    } else {
+        extensions.insert("email".into(), serde_json::json!(email));
+    }
+    profile.updated_at = trama_storage_sqlite::now_rfc3339();
+    if let Err(error) = state.store.save_actor_profile(&profile) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            page(
+                "Erro",
+                &format!(
+                    "<h1>Erro ao gravar o perfil</h1><p>{}</p>",
+                    esc(&error.to_string())
+                ),
+            ),
+        )
+            .into_response();
+    }
+    if let Err(error) = state
+        .store
+        .set_tenant_setting(crate::LICENSE_SETTING_KEY, license.id)
+    {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            page(
+                "Erro",
+                &format!(
+                    "<h1>Erro ao gravar a licença</h1><p>{}</p>",
+                    esc(&error.to_string())
+                ),
+            ),
+        )
+            .into_response();
+    }
+    Redirect::to("/admin/profile").into_response()
 }
 
 // ---- Saúde da federação ---------------------------------------------------

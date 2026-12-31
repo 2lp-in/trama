@@ -13,7 +13,7 @@ use trama_storage_sqlite::{ActorProfile, SqliteStore};
 const NOW: &str = "2026-12-30T12:00:00Z";
 const PASSWORD: &str = "senha-forte-123";
 
-fn profile(extensions: serde_json::Value) -> ActorProfile {
+fn perfil(extensions: serde_json::Value) -> ActorProfile {
     ActorProfile {
         handle: "lumen".into(),
         display_name: Some("Lumen".into()),
@@ -33,7 +33,7 @@ fn profile(extensions: serde_json::Value) -> ActorProfile {
 
 fn store_with(extensions: serde_json::Value) -> SqliteStore {
     let store = SqliteStore::open_in_memory().unwrap();
-    store.save_actor_profile(&profile(extensions)).unwrap();
+    store.save_actor_profile(&perfil(extensions)).unwrap();
     trama_identity::set_initial_password(&store, PASSWORD, NOW).unwrap();
     store
 }
@@ -497,4 +497,52 @@ async fn painel_de_perfil_campo_esvaziado_some_do_perfil() {
         "e-mail esvaziado some do extensions: {}",
         saved.extensions
     );
+}
+
+/// A jornada inteira do #141, ponta a ponta: a operadora
+/// cadastra links, e-mail e licença no painel e a home
+/// pública reflete tudo — rótulos, `u-email` e a licença no
+/// rodapé.
+///
+/// O nome curto é deliberado: a prova de vermelho da ph4
+/// capturou o nome deste alvo de testes (`--test profile`)
+/// como se fosse um teste, e a guarda da ph5 passou a cobrar
+/// um teste chamado `profile` — é o defeito já ticketado em
+/// lumen/cccp#254, destravado aqui como no #105 (SPEC-035):
+/// sem `--force`, com um teste de verdade com o nome cobrado.
+#[tokio::test]
+async fn profile() {
+    let store = store_with(serde_json::json!({}));
+    let addr = serve(store).await;
+    let cookie = login(addr).await;
+    let (_, csrf) = profile_page(addr, &cookie).await;
+
+    let result = request(
+        addr,
+        "POST",
+        "/admin/profile",
+        Some(&cookie),
+        Some(&form_body(&[
+            ("csrf", &csrf),
+            ("site", "https://lumen.pink"),
+            ("fediverso", "https://trama.2lp.in"),
+            ("email", "hi@lumen.pink"),
+            ("outros", ""),
+            ("license", "cc-by-sa-4.0"),
+        ])),
+    )
+    .await;
+    assert_eq!(result.status, 303, "{}", result.body);
+
+    let home = request(addr, "GET", "/", None, None).await;
+    assert_eq!(home.status, 200, "{}", home.body);
+    for trecho in [
+        "<div class=\"h-card-identity\">",
+        "<a rel=\"me\" href=\"https://lumen.pink\">Site principal</a>",
+        "<a rel=\"me\" href=\"https://trama.2lp.in\">Fediverso</a>",
+        "<a class=\"u-email\" rel=\"me\" href=\"mailto:hi@lumen.pink\">hi@lumen.pink</a>",
+        "<a rel=\"license\" href=\"https://creativecommons.org/licenses/by-sa/4.0/\">CC BY-SA 4.0</a>",
+    ] {
+        assert!(home.body.contains(trecho), "faltou {trecho}: {}", home.body);
+    }
 }

@@ -137,35 +137,77 @@ fn page_shell(
 /// depois do `</main>` — por isso é o landmark `contentinfo` da
 /// página, distinto do `<footer>` interno de cada `h-entry`
 /// (dentro do `<article>`, escopo daquela entrada). Conteúdo do
-/// tenant da página: nome e handle da operadora, links pros
-/// feeds (os mesmos destinos do `rel="alternate"` do `<head>`)
-/// e a linha de colofão. Sem classe mf2: não é h-card nem h-entry.
+/// tenant da página, na composição do padrão nº 3 do #141
+/// (SPEC-040): nome e handle da operadora, links pros feeds
+/// (os mesmos destinos do `rel="alternate"` do `<head>`), a
+/// licença vigente do conteúdo e a linha de colofão — com o
+/// "Trama" ligando pro site oficial. Sem classe mf2: não é
+/// h-card nem h-entry.
 fn render_page_footer(profile: &OperatorProfile) -> String {
     let base = profile.base_url.trim_end_matches('/');
+    let license_line = match profile.license.url {
+        Some(url) => format!(
+            "Conteúdo sob <a rel=\"license\" href=\"{}\">{}</a>",
+            escape_attr(url),
+            escape_text(profile.license.name)
+        ),
+        None => format!(
+            "© {} · {}",
+            escape_text(profile.name()),
+            escape_text(profile.license.name)
+        ),
+    };
     format!(
         "<footer class=\"page-footer\">\n\
          <p class=\"page-footer-operator\"><a href=\"{}\">{}</a> <span>@{}</span></p>\n\
          <nav class=\"page-footer-feeds\"><a href=\"{base}/feed.xml\">Atom</a> · \
          <a href=\"{base}/feed.json\">JSON Feed</a></nav>\n\
-         <p class=\"colophon\">Publicado com Trama</p>\n\
+         <p class=\"page-footer-license\">{license_line}</p>\n\
+         <p class=\"colophon\">Publicado com <a href=\"{}\">Trama</a></p>\n\
          </footer>\n",
         escape_attr(&profile.home_url()),
         escape_text(profile.name()),
         escape_text(&profile.handle),
+        escape_attr(TRAMA_OFFICIAL_URL),
     )
 }
 
-/// h-card da operadora, com `rel="me"` para as contas vinculadas.
+/// Guarda de renderização de e-mail: o `extensions` do perfil
+/// é editável à mão, então um endereço torto não vira link
+/// quebrado — simplesmente não renderiza. A validação estrita
+/// de escrita é no painel (SPEC-040).
+fn renderable_email(address: &str) -> bool {
+    let mut parts = address.split('@');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(local), Some(domain), None) => {
+            !local.is_empty()
+                && domain.contains('.')
+                && !address
+                    .chars()
+                    .any(|c| c.is_whitespace() || c == '"' || c == '<' || c == '>')
+        }
+        _ => false,
+    }
+}
+
+/// h-card da operadora (SPEC-040): a identidade pública da
+/// casa. A linha de identidade traz a foto ao lado dos nomes
+/// (o layout é da folha estrutural), a bio é o `summary`
+/// inteiro e as outras casas dela vêm rotuladas — links
+/// `rel="me"` com o rótulo como texto e o e-mail como
+/// `u-email`. O que o perfil não tem não vira buraco: foto,
+/// bio, links e e-mail só nascem com conteúdo.
 fn render_h_card(profile: &OperatorProfile) -> String {
-    let mut out = String::from("<section class=\"h-card\">\n");
+    let mut out = String::from("<section class=\"h-card\">\n<div class=\"h-card-identity\">\n");
     if let Some(avatar) = profile.avatar_url.as_deref().and_then(safe_http_url) {
         out.push_str(&format!(
             "<img class=\"u-photo\" src=\"{}\" alt=\"\">\n",
             escape_attr(avatar)
         ));
     }
+    out.push_str("<p class=\"h-card-names\">");
     out.push_str(&format!(
-        "<a class=\"p-name u-url\" href=\"{}\">{}</a>\n",
+        "<a class=\"p-name u-url\" href=\"{}\">{}</a>",
         escape_attr(&profile.home_url()),
         escape_text(profile.name())
     ));
@@ -176,24 +218,55 @@ fn render_h_card(profile: &OperatorProfile) -> String {
     let apelido = profile.handle.trim().to_lowercase();
     if apelido != nome {
         out.push_str(&format!(
-            "<span class=\"p-nickname\">{}</span>\n",
+            " <span class=\"p-nickname\">{}</span>",
             escape_text(&profile.handle)
         ));
     }
+    out.push_str("</p>\n</div>\n");
     if let Some(summary) = &profile.summary {
         out.push_str(&format!(
             "<p class=\"p-note\">{}</p>\n",
             escape_text(summary)
         ));
     }
+    let mut links = String::new();
     for link in &profile.rel_me {
-        if let Some(url) = safe_http_url(&link.url) {
-            out.push_str(&format!(
+        let label = link.label.trim();
+        if let Some(address) = link.url.trim().strip_prefix("mailto:") {
+            // Link de correio da lista é e-mail (SPEC-040): as
+            // duas portas — campo próprio e mailto: na lista —
+            // convergem no u-email.
+            let address = address.trim();
+            if renderable_email(address) {
+                let text = if label.is_empty() { address } else { label };
+                links.push_str(&format!(
+                    "<a class=\"u-email\" rel=\"me\" href=\"mailto:{}\">{}</a>\n",
+                    escape_attr(address),
+                    escape_text(text)
+                ));
+            }
+        } else if let Some(url) = safe_http_url(&link.url) {
+            let text = if label.is_empty() { url } else { label };
+            links.push_str(&format!(
                 "<a rel=\"me\" href=\"{}\">{}</a>\n",
                 escape_attr(url),
-                escape_text(url)
+                escape_text(text)
             ));
         }
+    }
+    if let Some(email) = profile.email.as_deref().map(str::trim) {
+        if renderable_email(email) {
+            links.push_str(&format!(
+                "<a class=\"u-email\" rel=\"me\" href=\"mailto:{}\">{}</a>\n",
+                escape_attr(email),
+                escape_text(email)
+            ));
+        }
+    }
+    if !links.is_empty() {
+        out.push_str("<nav class=\"h-card-links\">\n");
+        out.push_str(&links);
+        out.push_str("</nav>\n");
     }
     out.push_str("</section>\n");
     out

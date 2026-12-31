@@ -452,6 +452,10 @@ fn router_from_registry(registry: TenantRegistry) -> Router {
             "/admin/theme",
             get(admin::theme_page).post(admin::theme_submit),
         )
+        .route(
+            "/admin/profile",
+            get(admin::profile_page).post(admin::profile_submit),
+        )
         .route("/admin/health", get(admin::health_page))
         .route("/admin/queue/{id}/retry", post(admin::queue_retry))
         .route("/admin/moderation", get(moderation::moderation_page))

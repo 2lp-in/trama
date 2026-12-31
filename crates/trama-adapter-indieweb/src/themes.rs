@@ -64,7 +64,9 @@ impl Theme {
 /// lista (`h-feed`, ticket #127) também mora aqui: a regra do
 /// irmão adjacente lê `--trama-separator` do tema, com
 /// fallback pra cor do texto — tema sem a variável ainda
-/// separa, porque a fronteira é estrutura, não pele.
+/// separa, porque a fronteira é estrutura, não pele. O layout
+/// da identidade do h-card rico (foto ao lado dos nomes,
+/// ticket #141, SPEC-040) mora aqui pelo mesmo motivo.
 const STRUCTURAL_CSS: &str = "\
 body { font-family: var(--trama-font); background: var(--trama-bg); \
 color: var(--trama-fg); max-width: var(--trama-width); margin: 0 auto; \
@@ -73,6 +75,11 @@ img { max-width: 100%; height: auto; }
 article, section { margin-block: var(--trama-block-gap); }
 .h-feed .h-entry + .h-entry { border-top: var(--trama-separator, 1px solid var(--trama-fg)); padding-top: var(--trama-block-gap); }
 p { margin-block: var(--trama-paragraph-gap); }
+.h-card-identity { display: flex; align-items: center; gap: 1rem; }
+.h-card-identity .u-photo { width: 4rem; height: 4rem; object-fit: cover; \
+border-radius: 50%; flex: none; }
+.h-card-names { margin-block: 0; }
+.h-card-links a { margin-right: 1em; }
 .syndication { font-size: 0.875em; opacity: 0.75; }
 .page-footer { margin-block: var(--trama-block-gap); border-top: 1px solid \
 color-mix(in srgb, var(--trama-fg) 40%, transparent); \
