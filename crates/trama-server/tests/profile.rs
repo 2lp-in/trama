@@ -308,6 +308,12 @@ async fn painel_de_perfil_grava_links_email_e_licenca_preservando_o_resto() {
         "licença padrão nomeada no formulário: {}",
         page.body
     );
+    assert!(
+        page.body
+            .contains("<option value=\"cc-by-sa-4.0\" selected>CC BY-SA 4.0</option>"),
+        "a vigente nasce selecionada no select: {}",
+        page.body
+    );
 
     let result = request(
         addr,
@@ -346,6 +352,14 @@ async fn painel_de_perfil_grava_links_email_e_licenca_preservando_o_resto() {
     assert_eq!(
         probe.tenant_setting("license").unwrap(),
         Some("cc-by-4.0".to_string())
+    );
+
+    let (page, _) = profile_page(addr, &cookie).await;
+    assert!(
+        page.body
+            .contains("<option value=\"cc-by-4.0\" selected>CC BY 4.0</option>"),
+        "a gravada reabre selecionada: {}",
+        page.body
     );
 }
 
@@ -423,6 +437,12 @@ async fn painel_de_perfil_rejeita_invalido_e_nao_grava_nada() {
         ("site", "javascript:alert(1)"),
         ("fediverso", "nao-e-url"),
         ("email", "sem-arroba"),
+        ("email", "@exemplo.org"),
+        ("email", "a@exemplo"),
+        ("email", "a b@exemplo.org"),
+        ("email", "a\"b@exemplo.org"),
+        ("email", "a<@exemplo.org"),
+        ("email", "a>@exemplo.org"),
         ("outros", "Blog | ftp://exemplo.org/blog"),
         ("license", "cc-by-9.9"),
     ] {
@@ -545,4 +565,73 @@ async fn profile() {
     ] {
         assert!(home.body.contains(trecho), "faltou {trecho}: {}", home.body);
     }
+}
+
+#[tokio::test]
+async fn painel_de_perfil_decomposicao_respeita_o_rotulo_e_nao_a_posicao() {
+    // Mutação da ph7: trocar o `&&` do slot por `||` fazia a
+    // decomposição tratar a PRIMEIRA entrada da lista como o
+    // slot, fosse qual fosse o rótulo dela — e nenhum teste
+    // percebia, porque a lista semeada trazia o site primeiro.
+    // Aqui quem abre a lista é o fediverso, com um link livre
+    // no meio: cada entrada volta pro SEU campo.
+    let store = store_with(serde_json::json!({
+        "rel_me": [
+            {"label": "Fediverso", "url": "https://trama.2lp.in"},
+            {"label": "Blog antigo", "url": "https://exemplo.org/blog"},
+            {"label": "Site principal", "url": "https://lumen.pink"}
+        ]
+    }));
+    let addr = serve(store).await;
+    let cookie = login(addr).await;
+
+    let (page, _) = profile_page(addr, &cookie).await;
+    assert_eq!(
+        hidden_value(&page.body, "site").as_deref(),
+        Some("https://lumen.pink"),
+        "o site é o da entrada rotulada, não o da primeira: {}",
+        page.body
+    );
+    assert_eq!(
+        hidden_value(&page.body, "fediverso").as_deref(),
+        Some("https://trama.2lp.in"),
+        "o fediverso é o da entrada rotulada: {}",
+        page.body
+    );
+    assert!(
+        page.body.contains("Blog antigo | https://exemplo.org/blog"),
+        "o link livre fica no textarea: {}",
+        page.body
+    );
+}
+
+#[tokio::test]
+async fn painel_de_perfil_decomposicao_link_livre_antes_do_fediverso() {
+    // O outro `&&` da decomposição, cobrado pela mesma
+    // mutação: com `||`, um link livre antes da entrada do
+    // Fediverso era capturado pro campo Fediverso. Aqui o
+    // Blog antigo está entre o site e o fediverso — e fica
+    // no textarea, que é o lugar dele.
+    let store = store_with(serde_json::json!({
+        "rel_me": [
+            {"label": "Site principal", "url": "https://lumen.pink"},
+            {"label": "Blog antigo", "url": "https://exemplo.org/blog"},
+            {"label": "Fediverso", "url": "https://trama.2lp.in"}
+        ]
+    }));
+    let addr = serve(store).await;
+    let cookie = login(addr).await;
+
+    let (page, _) = profile_page(addr, &cookie).await;
+    assert_eq!(
+        hidden_value(&page.body, "fediverso").as_deref(),
+        Some("https://trama.2lp.in"),
+        "o fediverso é o da entrada rotulada, não o do link livre: {}",
+        page.body
+    );
+    assert!(
+        page.body.contains("Blog antigo | https://exemplo.org/blog"),
+        "o link livre fica no textarea: {}",
+        page.body
+    );
 }

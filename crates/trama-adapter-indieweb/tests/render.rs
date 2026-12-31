@@ -1082,3 +1082,43 @@ fn link_rel_me_sem_rotulo_usa_a_url_como_texto_e_mailto_vira_u_email() {
         "link mailto da lista também é u-email: {home}"
     );
 }
+
+#[test]
+fn email_invalido_no_perfil_nao_vira_u_email() {
+    // A guarda de renderização (SPEC-040): o extensions é
+    // editável à mão, e endereço torto não vira link quebrado.
+    // Estes casos nasceram da mutação da ph7 — os mutantes da
+    // guarda sobreviviam porque só e-mail válido era testado.
+    for invalido in [
+        "sem-arroba",
+        "a@exemplo",
+        "@exemplo.org",
+        "a b@exemplo.org",
+        "aspas\"@exemplo.org",
+        "a<@exemplo.org",
+        "a>@exemplo.org",
+    ] {
+        let mut perfil = perfil_completo();
+        perfil.email = Some(invalido.into());
+        perfil.rel_me = vec![];
+        let home = render_home(&perfil, &[], &JoajuRenderer);
+        assert!(
+            !home.contains("u-email"),
+            "{invalido} não pode virar u-email: {home}"
+        );
+        assert!(
+            !home.contains("mailto:"),
+            "{invalido} não pode virar mailto: {home}"
+        );
+    }
+
+    // O mailto: torto vindo da lista de links também não.
+    let mut perfil = perfil_completo();
+    perfil.email = None;
+    perfil.rel_me = vec![RelMeLink {
+        label: "Correio".into(),
+        url: "mailto:sem-arroba".into(),
+    }];
+    let home = render_home(&perfil, &[], &JoajuRenderer);
+    assert!(!home.contains("u-email"), "{home}");
+}
